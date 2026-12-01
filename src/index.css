@@ -1,0 +1,196 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Charm", "Fondamento", "Cormorant Garamond", Georgia, serif;
+  --font-display: "Quintessential", "Charm", "Cinzel", Georgia, serif;
+  --font-scribble: "Fondamento", "Charm", Georgia, serif;
+  --font-sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+}
+
+:root {
+  --ink-primary: #1e160f;
+  --ink-secondary: #4a3826;
+  --ink-muted: #6f5a44;
+  --ink-crimson: #7a1818;
+  --ink-gold: #8c5e14;
+  --ink-plum: #452466;
+  --ink-slate: #245360;
+  --parchment-line: rgba(45, 31, 18, 0.42);
+  --parchment-line-soft: rgba(45, 31, 18, 0.22);
+}
+
+/* Base body */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background-color: #0b0806;
+  color: var(--ink-primary);
+  font-family: var(--font-serif);
+}
+
+/* Tabular nums for crisp alignment on stats/modifiers */
+.font-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.font-serif {
+  font-family: var(--font-serif);
+  font-synthesis: weight;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+  letter-spacing: 0.012em;
+}
+
+.font-calligraphy {
+  font-family: var(--font-display);
+  font-synthesis: weight;
+  letter-spacing: 0.02em;
+}
+
+.font-ink-num {
+  font-family: var(--font-scribble);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+}
+
+/* Remove setas nativas de inputs numéricos para manter o aspecto puro de tinta no papel */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
+}
+
+@media (max-width: 1023px) {
+  .mobile-vellum-surface {
+    background-color: #e5cfab;
+    background-image: var(--mobile-vellum-bg);
+    background-size: cover;
+    background-position: center;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Ink absorption blend for manuscript text & SVG ornaments over vellum */
+.ink-multiply {
+  mix-blend-mode: multiply;
+}
+
+/* Vertical rotated tab typography (Magias / Inventário) matching reference */
+.tab-vertical-text {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+/* Discreet scrollbar inside dense lists (Magias / Inventário) */
+.antique-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(74, 54, 34, 0.35) transparent;
+}
+.antique-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+.antique-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.antique-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(74, 54, 34, 0.35);
+  border-radius: 2px;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* 3D engine utilities (prepared for Phase 2) */
+.perspective-grimoire {
+  perspective: 2400px;
+  perspective-origin: 50% 50%;
+}
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+@media (min-width: 1024px) {
+  .grimoire-stage-closed {
+    transform: translateX(calc(-25% - 52px)) scale(0.96);
+  }
+}
+
+/* Isolamento de layout/pintura para tiras da folha 3D em movimento sem achatação */
+.turn-strip-face {
+  contain: layout style paint;
+}
+
+@keyframes diceRollTumble {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  28% {
+    transform: rotate(-16deg) scale(1.08);
+  }
+  58% {
+    transform: rotate(15deg) scale(1.04);
+  }
+  82% {
+    transform: rotate(-6deg) scale(1.02);
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+.animate-dice-tumble {
+  animation: diceRollTumble 0.42s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Print Styles (@media print for clean A4 sheet) */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm 10mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11pt !important;
+  }
+
+  .no-print,
+  nav,
+  button:not(.print-keep),
+  .modal-overlay {
+    display: none !important;
+  }
+
+  .print-page-break {
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .print-block {
+    page-break-inside: avoid;
+    break-inside: avoid;
+    border: 1px solid #111 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+}

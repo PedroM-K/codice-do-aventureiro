@@ -1,0 +1,98 @@
+import React, { useRef } from 'react';
+import { BookOpen, Download, Upload } from 'lucide-react';
+
+export interface GrimoireBookActions {
+  syncStatus: 'synced' | 'saving';
+  sheetCount: number;
+  onOpenSheetDrawer: () => void;
+  onExportJson: () => void;
+  onImportJson: (json: string) => void;
+}
+
+interface GrimoireColophonControlsProps {
+  actions?: GrimoireBookActions;
+  className?: string;
+}
+
+/**
+ * Controles manuscritos discretos integrados diretamente no rodapé da página esquerda
+ * do grimório, mantendo a mesa ao redor do livro totalmente livre de elementos extras.
+ */
+export const GrimoireColophonControls: React.FC<GrimoireColophonControlsProps> = ({
+  actions,
+  className = '',
+}) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  if (!actions) return null;
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const content = event.target?.result as string;
+      if (content) {
+        actions.onImportJson(content);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  return (
+    <div
+      className={`no-print border-t border-[#3a2819]/25 pt-1.5 select-none ink-multiply ${className}`}
+    >
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        onChange={handleFileChange}
+        className="hidden"
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-serif text-[11.5px] text-[#4d3926]/85">
+          <button
+            type="button"
+            onClick={actions.onOpenSheetDrawer}
+            className="inline-flex items-center gap-1 hover:text-[#7a1818] cursor-pointer transition-colors active:translate-y-[0.5px]"
+            title="Gerenciar múltiplas fichas, PDF, luz e abertura do tomo"
+          >
+            <BookOpen className="h-2.5 w-2.5 opacity-80" />
+            <span>Fichas ({actions.sheetCount})</span>
+          </button>
+
+          <span className="text-[#75624e]/60" aria-hidden="true">·</span>
+
+          <button
+            type="button"
+            onClick={actions.onExportJson}
+            className="inline-flex items-center gap-1 hover:text-[#7a1818] cursor-pointer transition-colors active:translate-y-[0.5px]"
+            title="Salvar ficha atual em arquivo (.JSON)"
+          >
+            <Download className="h-2.5 w-2.5 opacity-80" />
+            <span>Salvar</span>
+          </button>
+
+          <span className="text-[#75624e]/60" aria-hidden="true">·</span>
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1 hover:text-[#7a1818] cursor-pointer transition-colors active:translate-y-[0.5px]"
+            title="Importar ficha a partir de arquivo (.JSON)"
+          >
+            <Upload className="h-2.5 w-2.5 opacity-80" />
+            <span>Importar</span>
+          </button>
+        </div>
+
+        <span className="font-ink-num text-[9.5px] tracking-wider text-[#6e5843]/80">
+          Salvo
+        </span>
+      </div>
+    </div>
+  );
+};
