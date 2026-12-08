@@ -13,6 +13,13 @@
   --ink-secondary: #4a3826;
   --ink-muted: #6f5a44;
   --ink-crimson: #7a1818;
+  --ink-accent: #7a1818;
+  --ink-accent-soft: color-mix(in srgb, var(--ink-accent) 14%, transparent);
+  --ink-border: color-mix(in srgb, var(--ink-accent) 72%, #1e140c);
+  --ink-border-soft: color-mix(in srgb, var(--ink-accent) 44%, rgba(58, 40, 25, 0.44));
+  --balloon-bg: rgba(232, 213, 179, 0.32);
+  --balloon-bg-active: rgba(228, 206, 162, 0.62);
+  --balloon-border: var(--ink-border-soft);
   --ink-gold: #8c5e14;
   --ink-plum: #452466;
   --ink-slate: #245360;
@@ -80,9 +87,46 @@ input[type='number'] {
   font-family: var(--font-display);
 }
 
-/* Ink absorption blend for manuscript text & SVG ornaments over vellum */
+/* Ink visual harmony without full-layer backdrop readback (avoids GPU stutter) */
 .ink-multiply {
-  mix-blend-mode: multiply;
+  opacity: 0.96;
+}
+
+@keyframes balloonEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-balloon-enter {
+  animation: balloonEnter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes hpDamageShake {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-3.5px, 0, 0);
+  }
+  45% {
+    transform: translate3d(3.5px, 0, 0);
+  }
+  70% {
+    transform: translate3d(-2px, 0, 0);
+  }
+  88% {
+    transform: translate3d(1.5px, 0, 0);
+  }
+}
+
+.animate-hp-shake {
+  animation: hpDamageShake 280ms ease-out 1;
 }
 
 /* Vertical rotated tab typography (Magias / Inventário) matching reference */
@@ -158,6 +202,165 @@ input[type='number'] {
 
 .animate-dice-tumble {
   animation: diceRollTumble 0.42s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Estados dinâmicos de vitalidade, concentração e inspiração */
+@keyframes heartBeatWarn {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 2px rgba(154, 24, 24, 0.35));
+  }
+  18% {
+    transform: scale(1.2);
+    filter: drop-shadow(0 0 6px rgba(168, 22, 22, 0.65));
+  }
+  34% {
+    transform: scale(1.04);
+  }
+  52% {
+    transform: scale(1.16);
+  }
+}
+
+@keyframes heartBeatCritical {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.72;
+    filter: drop-shadow(0 0 4px rgba(138, 12, 12, 0.55));
+  }
+  25% {
+    transform: scale(1.26);
+    opacity: 1;
+    filter: drop-shadow(0 0 11px rgba(185, 18, 18, 0.92));
+  }
+  50% {
+    transform: scale(0.92);
+    opacity: 0.52;
+  }
+  75% {
+    transform: scale(1.14);
+    opacity: 0.94;
+  }
+}
+
+@keyframes pageVignettePulse {
+  0%, 100% {
+    box-shadow: inset 0 0 16px rgba(122, 20, 20, 0.22);
+  }
+  50% {
+    box-shadow: inset 0 0 32px rgba(138, 18, 18, 0.48);
+  }
+}
+
+@keyframes arcaneOrbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes goldShimmer {
+  0%, 100% {
+    filter: drop-shadow(0 0 2px rgba(180, 128, 36, 0.25));
+  }
+  50% {
+    filter: drop-shadow(0 0 7px rgba(212, 158, 52, 0.65));
+  }
+}
+
+.animate-heart-warn {
+  animation: heartBeatWarn 1.05s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-heart-critical {
+  animation: heartBeatCritical 0.85s ease-in-out infinite;
+}
+
+.animate-vital-critical {
+  animation: pageVignettePulse 1.5s ease-in-out infinite;
+}
+
+.animate-arcane-orbit {
+  animation: arcaneOrbit 12s linear infinite;
+}
+
+.animate-gold-shimmer {
+  animation: goldShimmer 2.4s ease-in-out infinite;
+}
+
+@keyframes restShimmer {
+  0% {
+    box-shadow: 0 0 0 rgba(140, 94, 20, 0);
+  }
+  45% {
+    box-shadow: 0 0 18px rgba(140, 94, 20, 0.38), inset 0 0 14px rgba(140, 94, 20, 0.2);
+  }
+  100% {
+    box-shadow: 0 0 0 rgba(140, 94, 20, 0);
+  }
+}
+
+.animate-rest-shimmer {
+  animation: restShimmer 1s ease-out 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-heart-warn,
+  .animate-heart-critical,
+  .animate-vital-critical,
+  .animate-arcane-orbit,
+  .animate-gold-shimmer,
+  .animate-rest-shimmer,
+  .animate-dice-tumble,
+  .animate-balloon-enter,
+  .animate-hp-shake {
+    animation: none !important;
+  }
+}
+
+/* Superfícies e controles em pergaminho artesanal sem aparência padrão de navegador */
+.folio-header-rule {
+  position: relative;
+}
+.folio-header-rule::after {
+  content: "";
+  display: block;
+  width: 68%;
+  height: 1px;
+  margin: 4px auto 0;
+  background: linear-gradient(90deg, transparent, var(--ink-border-soft) 22%, var(--ink-border-soft) 78%, transparent);
+}
+
+.folio-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: rgba(242, 228, 198, 0.65);
+  background-image: linear-gradient(45deg, transparent 50%, #4a3520 50%), linear-gradient(135deg, #4a3520 50%, transparent 50%);
+  background-position: calc(100% - 11px) 54%, calc(100% - 6px) 54%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 22px;
+  border-bottom: 1.3px solid rgba(58, 40, 25, 0.55);
+  border-radius: 1px;
+  font-family: var(--font-serif);
+  color: #1c1209;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.folio-select:hover,
+.folio-select:focus {
+  border-bottom-color: var(--ink-accent);
+  background-color: rgba(246, 236, 212, 0.9);
+  outline: none;
+}
+
+.folio-select option,
+.folio-select optgroup {
+  background-color: #efe1c1;
+  color: #1c1209;
+  font-family: var(--font-serif);
 }
 
 /* Print Styles (@media print for clean A4 sheet) */

@@ -1,9 +1,16 @@
 import type {
   AbilityName,
+  BookThemeConfig,
   CharacterSheet,
   SavingThrowEntry,
   SkillDefinition,
 } from '../types/dnd';
+
+export const DEFAULT_BOOK_THEME: BookThemeConfig = {
+  accentColor: '#7a1818',
+  pageTone: 'classic',
+  balloonTone: 'parchment',
+};
 
 export const DEFAULT_SKILLS_DEF: Array<{ id: string; name: string; ability: AbilityName }> = [
   { id: 'acrobacia', name: 'Acrobacia', ability: 'DES' },
@@ -80,6 +87,7 @@ export function createNewCharacterSheet(name = ''): CharacterSheet {
       appearance: '',
       background: '',
       backstory: '',
+      notes: '',
       portrait: null,
     },
     abilities: {
@@ -97,11 +105,11 @@ export function createNewCharacterSheet(name = ''): CharacterSheet {
     hpMax: 0,
     tempHpActive: false,
     tempHpCurrent: 0,
-    hitDice: { total: 0, used: 0, die: 8 },
+    hitDice: undefined,
     deathSaves: { successes: 0, failures: 0 },
     acBase: 0,
     acBonuses: [],
-    spellcastingAbility: 'INT',
+    spellcastingAbility: '',
     spellSlots: createEmptySpellSlots(),
     spells: [],
     inventory: [],
@@ -110,5 +118,7 @@ export function createNewCharacterSheet(name = ''): CharacterSheet {
       pp: 0,
       pc: 0,
     },
+    features: [],
+    bookTheme: { ...DEFAULT_BOOK_THEME },
   };
 }

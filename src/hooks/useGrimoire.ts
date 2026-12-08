@@ -9,6 +9,7 @@ import type {
   ThemeMode,
 } from '../types/dnd';
 import {
+  clearAllLocalData,
   initStorage,
   saveSheetToDB,
   deleteSheetFromDB,
@@ -16,6 +17,7 @@ import {
   validateImportedSheet,
 } from '../db/indexedDb';
 import { createNewCharacterSheet } from '../constants/defaultSheet';
+import { reconcileAutoFeatures } from '../constants/srd2024Data';
 import {
   calcAbilityModifier,
   calcExhaustionD20Penalty,
@@ -48,7 +50,7 @@ export function useGrimoire() {
   const [sheets, setSheets] = useState<CharacterSheet[]>([]);
   const [activeSheetId, setActiveSheetId] = useState<string>('');
   const [theme, setThemeState] = useState<ThemeMode>('editorial-light');
-  const [activeTab, setActiveTabState] = useState<ActiveTab>('attributes-skills');
+  const [activeTab, setActiveTabState] = useState<ActiveTab>('profile');
   const [isLoaded, setIsLoaded] = useState(false);
   const [isSheetDrawerOpen, setIsSheetDrawerOpen] = useState(false);
   const [notice, setNotice] = useState<GrimoireNotice | null>(null);
@@ -160,7 +162,20 @@ export function useGrimoire() {
         let targetSheet: CharacterSheet | undefined;
         const nextSheets = prevSheets.map((s) => {
           if (s.id === activeSheetId) {
-            const updated = updater(s);
+            const rawUpdated = updater(s);
+            const needsFeatureReconcile =
+              rawUpdated.profile.characterClass !== s.profile.characterClass ||
+              rawUpdated.profile.subclass !== s.profile.subclass ||
+              rawUpdated.profile.classes !== s.profile.classes ||
+              rawUpdated.profile.level !== s.profile.level ||
+              rawUpdated.profile.race !== s.profile.race ||
+              rawUpdated.profile.originFeat !== s.profile.originFeat ||
+              rawUpdated.profile.feats !== s.profile.feats ||
+              rawUpdated.abilities !== s.abilities ||
+              rawUpdated.inventory !== s.inventory ||
+              rawUpdated.overrideProficiencyBonus !== s.overrideProficiencyBonus ||
+              rawUpdated.dismissedAutoFeatureIds !== s.dismissedAutoFeatureIds;
+            const updated = needsFeatureReconcile ? reconcileAutoFeatures(rawUpdated) : rawUpdated;
             targetSheet = {
               ...updated,
               updatedAt: Date.now(),
@@ -211,10 +226,30 @@ export function useGrimoire() {
         ...blank,
         id: prev.id,
         createdAt: prev.createdAt,
+        bookTheme: prev.bookTheme || blank.bookTheme,
       };
     });
-    showNotice('Campos da ficha atual restaurados para zero.');
+    showNotice('Campos da ficha atual zerados.');
   }, [activeSheetId, updateActiveSheet, showNotice]);
+
+  const eraseAllLocalData = useCallback(async () => {
+    if (debounceTimerRef.current) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    pendingSheetRef.current = null;
+    await clearAllLocalData();
+    const fresh = await initStorage();
+    setSheets(fresh.sheets);
+    setActiveSheetId(fresh.activeSheetId);
+    setThemeState(fresh.theme);
+    setActiveTabState(fresh.activeTab);
+    document.documentElement.setAttribute('data-theme', fresh.theme);
+    setDiceHistory([]);
+    setCurrentRoll(null);
+    setIsDiceModalOpen(false);
+    showNotice('Todos os dados locais foram apagados deste navegador.');
+  }, [showNotice]);
 
   const switchSheet = useCallback(
     async (id: string) => {
@@ -304,7 +339,7 @@ export function useGrimoire() {
       try {
         await flushPendingSave();
         const parsed = JSON.parse(jsonContent);
-        const validated = validateImportedSheet(parsed);
+        const validated = reconcileAutoFeatures(validateImportedSheet(parsed));
         await saveSheetToDB(validated);
         setSheets((prev) => [validated, ...prev]);
         setActiveSheetId(validated.id);
@@ -424,6 +459,13 @@ export function useGrimoire() {
     [pushRollResult]
   );
 
+  const openCustomRollResult = useCallback((roll: RollResult) => {
+    lastRollSourceRef.current = null;
+    setCurrentRoll(roll);
+    setDiceHistory((prev) => [roll, ...prev].slice(0, 15));
+    setIsDiceModalOpen(true);
+  }, []);
+
   const rerollCurrent = useCallback(
     (overrideMode?: RollMode) => {
       const src = lastRollSourceRef.current;
@@ -456,6 +498,7 @@ export function useGrimoire() {
     updateActiveSheet,
     createSheet,
     resetActiveSheet,
+    eraseAllLocalData,
     switchSheet,
     duplicateSheet,
     deleteSheet,
@@ -466,6 +509,7 @@ export function useGrimoire() {
     rollSavingThrow,
     rollInitiative,
     rollGenericDie,
+    openCustomRollResult,
     rerollCurrent,
   };
 }

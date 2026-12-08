@@ -94,10 +94,21 @@ export type AcFormulaType =
   | 'monk'
   | 'draconic';
 
+export interface CharacterClassEntry {
+  id: string;
+  className: string;
+  subclass?: string;
+  level: number;
+  hitDie: 6 | 8 | 10 | 12;
+  casterType?: 'none' | 'full' | 'half' | 'third' | 'pact';
+  spellcastingAbility?: 'INT' | 'SAB' | 'CAR';
+}
+
 export interface CharacterProfile {
   name: string;
   characterClass: string;
   subclass?: string;
+  classes?: CharacterClassEntry[];
   race: string;
   level: number;
   xp?: number;
@@ -109,6 +120,7 @@ export interface CharacterProfile {
   feats?: string[];
   weaponMasteries?: string[];
   backstory: string;
+  notes?: string;
   portrait: string | null; // Base64 data URL
 }
 
@@ -133,12 +145,13 @@ export interface CharacterSheet {
   speed?: string;
   passivePerceptionOverride?: number;
 
-  // Pontos de Vida, Dados de Vida, Exaustão e Inspiração (5.5e)
+  // Pontos de Vida, Dados de Vida, Exaustão e Inspiração (SRD 5.2)
   hpCurrent: number;
   hpMax: number;
   tempHpActive: boolean;
   tempHpCurrent: number;
   hitDice?: HitDiceState;
+  hitDicePools?: HitDiceState[];
   deathSaves?: DeathSavesState;
   exhaustionLevel?: number;
   heroicInspiration?: boolean;
@@ -152,7 +165,7 @@ export interface CharacterSheet {
   overrideAc?: number;
 
   // Magia e Conjuração
-  spellcastingAbility: AbilityName;
+  spellcastingAbility: AbilityName | '';
   overrideSpellSaveDc?: number;
   overrideSpellAttackMod?: number;
   concentratingOn?: string;
@@ -162,10 +175,67 @@ export interface CharacterSheet {
   // Inventário e Riquezas
   inventory: InventoryItem[];
   currencies: Currencies;
+
+  // Habilidades, Ações Estruturadas & Personalização Visual do Grimório
+  conditions?: string[];
+  features?: StructuredFeature[];
+  dismissedAutoFeatureIds?: string[];
+  bookTheme?: BookThemeConfig;
+}
+
+export type PageTone = 'classic' | 'ivory' | 'sepia' | 'moonlit';
+export type BalloonTone = 'parchment' | 'ivory' | 'amber' | 'slate';
+
+export interface BookThemeConfig {
+  accentColor: string;
+  pageTone: PageTone;
+  balloonTone: BalloonTone;
+}
+
+export type FeatureEffectType =
+  | 'heal'
+  | 'damage-self'
+  | 'temp-hp'
+  | 'attack'
+  | 'save-cd'
+  | 'ac-buff'
+  | 'pool-heal'
+  | 'resource';
+
+export type FeatureActionType = 'action' | 'bonus' | 'reaction' | 'passive';
+
+export type FeatureRechargeType = 'none' | 'short' | 'long' | 'short-one-long-all';
+
+export type FeatureCategory = 'class' | 'subclass' | 'species' | 'feat' | 'combat' | 'custom';
+
+export interface StructuredFeature {
+  id: string;
+  autoKey?: string;
+  userModified?: boolean;
+  category?: FeatureCategory;
+  name: string;
+  source?: string;
+  actionType: FeatureActionType;
+  effectType: FeatureEffectType;
+  diceCount: number;
+  diceSides: 0 | 4 | 6 | 8 | 10 | 12;
+  abilityMod?: AbilityName | 'none';
+  flatBonus: number;
+  addLevel?: boolean;
+  addProficiency?: boolean;
+  saveTargetAbility?: AbilityName;
+  saveDcBonus?: number;
+  damageType?: string;
+  acBonusValue?: number;
+  acBuffActive?: boolean;
+  maxUses: number;
+  currentUses: number;
+  recharge: FeatureRechargeType;
+  description: string;
 }
 
 export type ThemeMode = 'editorial-light' | 'gothic-dark';
-export type ActiveTab = 'profile' | 'attributes-skills' | 'spells' | 'inventory';
+export type ActiveTab = 'profile' | 'attributes-skills' | 'features' | 'spells' | 'inventory';
 
 export interface MetaStore {
   activeSheetId: string;
@@ -175,6 +245,14 @@ export interface MetaStore {
 
 export type RollMode = 'normal' | 'advantage' | 'disadvantage';
 
+export interface RollDamageSummary {
+  formula: string;
+  rolls: number[];
+  modifier: number;
+  total: number;
+  isCritical?: boolean;
+}
+
 export interface RollResult {
   id: string;
   skillName: string;
@@ -183,10 +261,21 @@ export interface RollResult {
   rolls?: number[]; // Todos os dados rolados (ex: [18, 7] em vantagem)
   dieSides?: number; // 20 por padrão; ou 4, 6, 8, 10, 12, 100
   mode?: RollMode;
-  rollKind?: 'skill' | 'ability' | 'saving-throw' | 'initiative' | 'dice';
+  rollKind?:
+    | 'skill'
+    | 'ability'
+    | 'saving-throw'
+    | 'initiative'
+    | 'dice'
+    | 'feature-attack'
+    | 'feature-save';
   modifier: number;
   total: number;
   isNat20: boolean;
   isNat1: boolean;
+  saveDc?: number;
+  saveTargetAbility?: AbilityName;
+  damageType?: string;
+  damageRoll?: RollDamageSummary;
   timestamp: number;
 }

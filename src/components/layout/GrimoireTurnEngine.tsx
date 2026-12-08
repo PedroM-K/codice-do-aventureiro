@@ -14,18 +14,21 @@ interface GrimoireTurnEngineProps {
   sheet: CharacterSheet;
   turningState: TurningState | null;
   lastDirection?: number;
+  mobileSubPage?: 'left' | 'right';
+  onMobileSubPageChange?: (side: 'left' | 'right') => void;
   onTurnComplete: () => void;
   renderPage: (tab: ActiveTab, page: 'left' | 'right' | 'both') => React.ReactNode;
 }
 
-const SEGMENT_COUNT = 5;
-// Flexão progressiva: mais rígida junto à lombada (k=1) e mais maleável na borda externa (k=4). Soma = 4.0
-const SEGMENT_FLEX_WEIGHTS = [0, 0.72, 0.94, 1.12, 1.22] as const;
-// Amostragem densa C1 contínua (9 pontos) em interpolação linear: elimina frenagens artificiais no meio da virada
-const TURN_TIMES = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1] as const;
-const ROOT_ANGLE_SAMPLES = [0, 7.7, 28.1, 56.9, 90, 123.1, 151.9, 172.3, 180] as const;
-const CHILD_FLEX_SAMPLES = [0, 6.2, 11.8, 13.8, 12.2, 8.8, 5.2, 1.8, 0] as const;
-const TURN_DURATION_S = 0.76;
+const TURN_DURATION_S = 0.44;
+
+const TAB_TITLES: Record<ActiveTab, { left: string; right: string }> = {
+  profile: { left: 'Identidade', right: 'Crônicas' },
+  'attributes-skills': { left: 'Atributos', right: 'Perícias' },
+  features: { left: 'Habilidades', right: 'Editor' },
+  spells: { left: 'Conjuração', right: 'Magias' },
+  inventory: { left: 'Moedas', right: 'Inventário' },
+};
 
 const useIsDesktop = () => {
   const [isDesktop, setIsDesktop] = useState(() =>
@@ -42,226 +45,147 @@ const useIsDesktop = () => {
   return isDesktop;
 };
 
-interface RecursiveLeafChainProps {
-  index: number;
+interface TurningParchmentFaceProps {
+  heading: string;
+}
+
+const TurningParchmentFace: React.FC<TurningParchmentFaceProps> = ({ heading }) => (
+  <div className="relative h-full w-full p-[6%] flex flex-col justify-between select-none">
+    <div
+      className="h-full w-full border border-[#3a2819]/24 p-[6%] flex flex-col justify-between"
+      style={{
+        boxShadow:
+          'inset 0 0 0 3px rgba(235, 217, 184, 0.35), inset 0 0 0 4px rgba(58, 40, 25, 0.12)',
+      }}
+    >
+      <div className="flex items-center justify-between border-b border-[#3a2819]/20 pb-1.5">
+        <span className="font-calligraphy text-lg tracking-wide text-[#2c1d10]/55">
+          {heading}
+        </span>
+        <span className="h-1.5 w-1.5 rotate-45 border border-[#5e4427]/35" />
+      </div>
+      <div
+        className="flex-1 my-4 opacity-55"
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(180deg, rgba(60, 42, 24, 0.13) 0px, rgba(60, 42, 24, 0.13) 1px, transparent 1px, transparent 22px)',
+        }}
+      />
+      <div className="h-[1px] w-full bg-[#3a2819]/18" />
+    </div>
+  </div>
+);
+
+interface SingleTurnLeafProps {
   isForward: boolean;
   fromTab: ActiveTab;
   toTab: ActiveTab;
-  renderPage: (tab: ActiveTab, page: 'left' | 'right' | 'both') => React.ReactNode;
-  onRootComplete: () => void;
+  onComplete: () => void;
 }
 
 /**
- * Cadeia articulada de 5 dobradiças aninhadas em preserve-3d (N=5 x 20% da página).
- * REGRA CRÍTICA: nenhum elemento de dobradiça (hinge) possui overflow:hidden ou filter,
- * evitando o achatamento de perspectiva do Chromium. O recorte fica isolado dentro das faces.
+ * Folha 3D única ultra-leve acelerada por GPU (apenas textura de pergaminho + título do capítulo):
+ * evita duplicar árvores DOM de abas inteiras durante a virada, mantendo resposta instantânea a 60fps.
  */
-const RecursiveLeafChain: React.FC<RecursiveLeafChainProps> = ({
-  index,
+const SingleTurnLeaf: React.FC<SingleTurnLeafProps> = ({
   isForward,
   fromTab,
   toTab,
-  renderPage,
-  onRootComplete,
+  onComplete,
 }) => {
-  const sign = isForward ? -1 : 1;
-  const isRoot = index === 0;
-  const weight = SEGMENT_FLEX_WEIGHTS[index];
-
-  // Curvatura contínua em arco parabólico C1 (soma máxima <= 179.5° em todos os quadros para z >= 0)
-  const rotateYKeyframes = isRoot
-    ? ROOT_ANGLE_SAMPLES.map((deg) => deg * sign)
-    : CHILD_FLEX_SAMPLES.map((deg) => deg * weight * sign);
-
-  // Offset de textura/conteúdo no eixo X dentro do container de 500% (= largura exata de 1 página)
-  const frontLeftPercent = isForward ? -(index * 100) : -((SEGMENT_COUNT - 1 - index) * 100);
-  const backLeftPercent = isForward ? -((SEGMENT_COUNT - 1 - index) * 100) : -(index * 100);
-
+  const targetAngle = isForward ? -180 : 180;
   const frontBgUrl = isForward ? './textures/page-turn-right.jpg' : './textures/page-turn-left.jpg';
   const backBgUrl = isForward ? './textures/page-turn-left.jpg' : './textures/page-turn-right.jpg';
-
-  const frontPageSide = isForward ? 'right' : 'left';
-  const backPageSide = isForward ? 'left' : 'right';
-
-  const hingePositionStyle: React.CSSProperties = isRoot
-    ? {
-        position: 'absolute',
-        top: 0,
-        bottom: 0,
-        left: isForward ? '50%' : '40%',
-        width: '10%',
-        transformOrigin: isForward ? 'left center' : 'right center',
-        transformStyle: 'preserve-3d',
-        willChange: 'transform',
-      }
-    : {
-        position: 'absolute',
-        top: 0,
-        bottom: 0,
-        width: '100%',
-        ...(isForward ? { left: 'calc(100% - 0.5px)' } : { right: 'calc(100% - 0.5px)' }),
-        transformOrigin: isForward ? 'left center' : 'right center',
-        transformStyle: 'preserve-3d',
-        willChange: 'transform',
-      };
-
-  // Sombreamento dinâmico contínuo acompanhando o arco cilíndrico da folha
-  const frontShadeOpacity = [
-    0.01,
-    0.06 + index * 0.015,
-    0.13 + index * 0.025,
-    0.22 + index * 0.03,
-    0.29 + index * 0.025,
-    0.34,
-    0.31,
-    0.22,
-    0.12,
-  ];
-  const backShadeOpacity = [
-    0.34,
-    0.35,
-    0.34,
-    0.30,
-    0.22 - index * 0.015,
-    0.14 - index * 0.01,
-    0.07,
-    0.02,
-    0,
-  ];
-  const crestHighlightOpacity = [
-    0,
-    0.06 + index * 0.01,
-    0.14 + index * 0.02,
-    0.21 + index * 0.02,
-    0.25 + index * 0.015,
-    0.18,
-    0.09,
-    0.03,
-    0,
-  ];
+  const frontTitle = isForward ? TAB_TITLES[fromTab].right : TAB_TITLES[fromTab].left;
+  const backTitle = isForward ? TAB_TITLES[toTab].left : TAB_TITLES[toTab].right;
 
   return (
     <motion.div
-      style={hingePositionStyle}
+      style={{
+        position: 'absolute',
+        top: 0,
+        bottom: 0,
+        left: isForward ? '50%' : '0%',
+        width: '50%',
+        transformOrigin: isForward ? 'left center' : 'right center',
+        transformStyle: 'preserve-3d',
+        willChange: 'transform',
+      }}
       initial={{ rotateY: 0 }}
-      animate={{ rotateY: rotateYKeyframes }}
+      animate={{ rotateY: targetAngle }}
       transition={{
         duration: TURN_DURATION_S,
-        times: [...TURN_TIMES],
-        ease: 'linear',
+        ease: [0.32, 0.04, 0.22, 1],
       }}
-      onAnimationComplete={isRoot ? onRootComplete : undefined}
+      onAnimationComplete={onComplete}
     >
-      {/* FACE FRONTAL (página de origem dobrando para cima) */}
+      {/* FACE FRONTAL */}
       <div
         className="turn-strip-face absolute inset-0 overflow-hidden pointer-events-none select-none"
         style={{
           backfaceVisibility: 'hidden',
           WebkitBackfaceVisibility: 'hidden',
-          transform: 'rotateY(0deg) translateZ(0.3px)',
+          transform: 'rotateY(0deg) translateZ(0.4px)',
+          backgroundColor: '#e5d1ab',
+          backgroundImage: `url(${frontBgUrl})`,
+          backgroundSize: '100% 100%',
         }}
         aria-hidden="true"
       >
+        <TurningParchmentFace heading={frontTitle} />
+
+        {/* Dobra próxima à lombada */}
         <div
-          className="absolute top-0 bottom-0"
-          style={{
-            left: `${frontLeftPercent}%`,
-            width: '500%',
-            backgroundImage: `url(${frontBgUrl})`,
-            backgroundSize: '100% 100%',
-          }}
-        >
-          {renderPage(fromTab, frontPageSide)}
-        </div>
-
-        {/* Sombreamento próximo à dobra da lombada */}
-        {index === 0 && (
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background: isForward
-                ? 'linear-gradient(to right, rgba(22,12,5,0.24), transparent 58%)'
-                : 'linear-gradient(to left, rgba(22,12,5,0.24), transparent 58%)',
-            }}
-          />
-        )}
-
-        {/* Brilho suave na crista da curvatura */}
-        <motion.div
           className="absolute inset-0 pointer-events-none"
           style={{
             background: isForward
-              ? 'linear-gradient(to right, rgba(255,244,214,0.06), rgba(255,244,214,0.36) 52%, rgba(255,244,214,0.08))'
-              : 'linear-gradient(to left, rgba(255,244,214,0.06), rgba(255,244,214,0.36) 52%, rgba(255,244,214,0.08))',
+              ? 'linear-gradient(to right, rgba(22,12,5,0.22), transparent 22%)'
+              : 'linear-gradient(to left, rgba(22,12,5,0.22), transparent 22%)',
           }}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: crestHighlightOpacity }}
-          transition={{ duration: TURN_DURATION_S, times: [...TURN_TIMES], ease: 'linear' }}
         />
 
-        {/* Sombra cilíndrica conforme a face inclina */}
+        {/* Sombra dinâmica conforme a folha gira */}
         <motion.div
           className="absolute inset-0 pointer-events-none bg-[#170c05]"
-          initial={{ opacity: 0.01 }}
-          animate={{ opacity: frontShadeOpacity }}
-          transition={{ duration: TURN_DURATION_S, times: [...TURN_TIMES], ease: 'linear' }}
+          initial={{ opacity: 0.02 }}
+          animate={{ opacity: [0.02, 0.26, 0.34] }}
+          transition={{ duration: TURN_DURATION_S, times: [0, 0.48, 1], ease: 'linear' }}
         />
       </div>
 
-      {/* FACE TRASEIRA (página de destino revelando-se ao cruzar o vértice central) */}
+      {/* FACE TRASEIRA */}
       <div
         className="turn-strip-face absolute inset-0 overflow-hidden pointer-events-none select-none"
         style={{
           backfaceVisibility: 'hidden',
           WebkitBackfaceVisibility: 'hidden',
-          transform: `rotateY(${isForward ? 180 : -180}deg) translateZ(0.3px)`,
+          transform: `rotateY(${isForward ? 180 : -180}deg) translateZ(0.4px)`,
+          backgroundColor: '#e5d1ab',
+          backgroundImage: `url(${backBgUrl})`,
+          backgroundSize: '100% 100%',
         }}
         aria-hidden="true"
       >
+        <TurningParchmentFace heading={backTitle} />
+
+        {/* Dobra próxima à lombada ao pousar */}
         <div
-          className="absolute top-0 bottom-0"
+          className="absolute inset-0 pointer-events-none"
           style={{
-            left: `${backLeftPercent}%`,
-            width: '500%',
-            backgroundImage: `url(${backBgUrl})`,
-            backgroundSize: '100% 100%',
+            background: isForward
+              ? 'linear-gradient(to left, rgba(22,12,5,0.22), transparent 22%)'
+              : 'linear-gradient(to right, rgba(22,12,5,0.22), transparent 22%)',
           }}
-        >
-          {renderPage(toTab, backPageSide)}
-        </div>
+        />
 
-        {/* Sombra de encadernação junto à lombada ao pousar */}
-        {index === 0 && (
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background: isForward
-                ? 'linear-gradient(to left, rgba(22,12,5,0.24), transparent 58%)'
-                : 'linear-gradient(to right, rgba(22,12,5,0.24), transparent 58%)',
-            }}
-          />
-        )}
-
-        {/* Sombra interna da dobra clareando até o pouso suave */}
+        {/* Sombra interna clareando até o pouso */}
         <motion.div
           className="absolute inset-0 pointer-events-none bg-[#160b05]"
-          initial={{ opacity: 0.34 }}
-          animate={{ opacity: backShadeOpacity }}
-          transition={{ duration: TURN_DURATION_S, times: [...TURN_TIMES], ease: 'linear' }}
+          initial={{ opacity: 0.32 }}
+          animate={{ opacity: [0.32, 0.2, 0] }}
+          transition={{ duration: TURN_DURATION_S, times: [0, 0.5, 1], ease: 'linear' }}
         />
       </div>
-
-      {/* Próximo segmento filho da folha flexível */}
-      {index < SEGMENT_COUNT - 1 && (
-        <RecursiveLeafChain
-          index={index + 1}
-          isForward={isForward}
-          fromTab={fromTab}
-          toTab={toTab}
-          renderPage={renderPage}
-          onRootComplete={onRootComplete}
-        />
-      )}
     </motion.div>
   );
 };
@@ -278,11 +202,27 @@ export const GrimoireTurnEngine: React.FC<GrimoireTurnEngineProps> = ({
   activeTab,
   turningState,
   lastDirection = 1,
+  mobileSubPage,
+  onMobileSubPageChange,
   onTurnComplete,
   renderPage,
 }) => {
   const isDesktop = useIsDesktop();
+  const [internalSubPage, setInternalSubPage] = useState<'left' | 'right'>('left');
+  const [subDirection, setSubDirection] = useState<number>(1);
   const completedTurnRef = useRef<string | null>(null);
+  const currentSubPage = mobileSubPage ?? internalSubPage;
+
+  const setSubPage = (next: 'left' | 'right') => {
+    if (next === currentSubPage) return;
+    setSubDirection(next === 'right' ? 1 : -1);
+    if (onMobileSubPageChange) {
+      onMobileSubPageChange(next);
+    } else {
+      setInternalSubPage(next);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const turnSignature = turningState
     ? `${turningState.fromTab}->${turningState.toTab}#${turningState.id ?? 0}`
@@ -310,43 +250,90 @@ export const GrimoireTurnEngine: React.FC<GrimoireTurnEngineProps> = ({
         completedTurnRef.current = turnSignature;
         onTurnComplete();
       }
-    }, 950);
+    }, 640);
     return () => window.clearTimeout(timer);
   }, [turnSignature, isDesktop, onTurnComplete]);
 
   if (!isDesktop) {
+    const titles = TAB_TITLES[activeTab];
+    const animDir = currentSubPage === 'right' ? 1 : lastDirection || subDirection;
+
     return (
-      <div className="w-full h-full relative overflow-hidden">
-        <AnimatePresence mode="popLayout" initial={false} custom={lastDirection}>
-          <motion.div
-            key={activeTab}
-            custom={lastDirection}
-            className="w-full h-full"
-            variants={{
-              enter: (dir: number) => ({
-                opacity: 0,
-                x: dir >= 0 ? 28 : -28,
-                scale: 0.985,
-              }),
-              center: {
-                opacity: 1,
-                x: 0,
-                scale: 1,
-              },
-              exit: (dir: number) => ({
-                opacity: 0,
-                x: dir >= 0 ? -24 : 24,
-                scale: 0.985,
-              }),
-            }}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+      <div className="w-full relative">
+        {/* Seletor de Fólios (Página I / Página II) exclusivo para o Códice de Bolso */}
+        <div className="no-print mx-2.5 mt-1.5 mb-2 flex items-center justify-center">
+          <div
+            role="tablist"
+            aria-label="Páginas do capítulo"
+            className="grid w-full max-w-[360px] grid-cols-2 border border-[var(--ink-border-soft)] bg-[#e8d5b3]/55 p-0.5 shadow-[inset_0_1px_2px_rgba(36,23,12,0.12)]"
           >
-            {renderPage(activeTab, 'both')}
-          </motion.div>
-        </AnimatePresence>
+            {(
+              [
+                { side: 'left' as const, num: 'I', label: titles.left },
+                { side: 'right' as const, num: 'II', label: titles.right },
+              ] as const
+            ).map(({ side, num, label }) => {
+              const active = currentSubPage === side;
+              return (
+                <button
+                  key={side}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSubPage(side)}
+                  className={`relative py-1.5 px-2 font-serif text-xs transition-colors cursor-pointer ${
+                    active
+                      ? 'font-bold italic text-[var(--ink-accent)]'
+                      : 'italic text-[#5c462e] hover:text-[#181009]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="mobile-folio-pill"
+                      transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                      className="absolute inset-0 border border-[var(--ink-border)]/70 bg-[#f6ebd3]/90 shadow-[0_1px_4px_rgba(36,23,12,0.18)]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center justify-center gap-1.5">
+                    <span className="font-ink-num text-[9.5px] opacity-65">{num}</span>
+                    <span>{label}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="w-full relative overflow-x-clip">
+          <AnimatePresence mode="wait" initial={false} custom={animDir}>
+            <motion.div
+              key={`${activeTab}-${currentSubPage}`}
+              custom={animDir}
+              className="w-full"
+              variants={{
+                enter: (dir: number) => ({
+                  opacity: 0,
+                  x: dir >= 0 ? 18 : -18,
+                }),
+                center: {
+                  opacity: 1,
+                  x: 0,
+                },
+                exit: (dir: number) => ({
+                  opacity: 0,
+                  x: dir >= 0 ? -16 : 16,
+                }),
+              }}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {renderPage(activeTab, currentSubPage)}
+            </motion.div>
+          </AnimatePresence>
+        </div>
       </div>
     );
   }
@@ -395,30 +382,26 @@ export const GrimoireTurnEngine: React.FC<GrimoireTurnEngineProps> = ({
             }}
             initial={{ x: isForward ? '55%' : '-55%', opacity: 0 }}
             animate={{
-              x: isForward
-                ? ['55%', '44%', '25%', '0%', '-30%', '-62%', '-88%', '-108%', '-118%']
-                : ['-55%', '-44%', '-25%', '0%', '30%', '62%', '88%', '108%', '118%'],
-              opacity: [0, 0.42, 0.76, 0.88, 0.9, 0.74, 0.48, 0.2, 0],
+              x: isForward ? '-115%' : '115%',
+              opacity: [0, 0.75, 0.85, 0],
             }}
-            transition={{ duration: TURN_DURATION_S, times: [...TURN_TIMES], ease: 'linear' }}
+            transition={{ duration: TURN_DURATION_S, times: [0, 0.25, 0.65, 1], ease: [0.32, 0.04, 0.22, 1] }}
           />
         </motion.div>
       )}
 
-      {/* FOLHA ÚNICA ARTICULADA EM 5 SEGMENTOS (z-40 + perspective 5000px: arqueia POR CIMA da fita z-[25]) */}
+      {/* FOLHA ÚNICA 3D ACELERADA POR GPU (z-40 + perspective 2600px) */}
       {isTurning && turningState && (
         <div
           key={`leaf-${turnSignature}`}
           className="absolute inset-0 z-40 pointer-events-none"
-          style={{ perspective: '5000px', transformStyle: 'preserve-3d' }}
+          style={{ perspective: '2600px', transformStyle: 'preserve-3d' }}
         >
-          <RecursiveLeafChain
-            index={0}
+          <SingleTurnLeaf
             isForward={isForward}
             fromTab={turningState.fromTab}
             toTab={turningState.toTab}
-            renderPage={renderPage}
-            onRootComplete={fireTurnCompleteOnce}
+            onComplete={fireTurnCompleteOnce}
           />
         </div>
       )}

@@ -1,15 +1,17 @@
 # Códice do Aventureiro
 
-Ficha digital interativa em formato de grimório manuscrito, compatível com as regras de **D&D 5ª Edição (revisão 2024 / 5.5e)**. A aplicação roda integralmente no navegador e salva todas as fichas localmente em **IndexedDB**, sem necessidade de servidor ou cadastro.
+Ficha digital interativa em formato de grimório manuscrito, compatível com as regras abertas do **System Reference Document 5.2 (SRD 5.2 — revisão 2024)**. Projeto gratuito, sem fins lucrativos e de código aberto que roda integralmente no navegador com armazenamento local em **IndexedDB**, sem necessidade de servidor, cadastro ou cookies de rastreamento.
 
 ## Funcionalidades
 
-- **Assistente de Criação & Evolução (Nv 1–20):** preenchimento rápido para todas as 12 classes abertas do SRD 5.2, escolha de espécies e antecedentes com bônus de origem (`+2/+1` ou `+1/+1/+1`), distribuição de atributos (Conjunto Padrão `15..8`, Compra de `27` pontos ou rolagem `4d6↓`) e botão de avanço de nível em um clique com atualização de PV, Dados de Vida, XP e espaços de magia.
-- **Combate, Vitalidade e Testes:** cálculo automático de C.A. (*Sem Armadura*, *Leve*, *Média*, *Pesada*, *Bárbaro*, *Monge* e *Dracônica* + escudo), penalidade de deslocamento, **Exaustão** (`-2 × nível` nos testes de d20 e `-1,5 m × nível` no deslocamento), **Inspiração Heroica** integrável na rolagem e testes contra a morte.
-- **Rolador de Dados Integrado:** clique diretamente em qualquer perícia, atributo, salvaguarda ou iniciativa para rolar com modo normal, vantagem ou desvantagem.
-- **Magias & Descansos:** espaços de magia para conjuradores completos, meio-conjuradores (a partir do nível 1) e magia de pacto, marcador de concentração ativa e recuperação automática em Descanso Curto e Descanso Longo.
-- **Inventário & Riquezas:** controle de carga em kg, moedas (`PO`, `PP`, `PC`), propriedades de **Maestria em Armas** e limite simultâneo de **Sintonia** (`0/3`).
-- **Gerenciamento Offline & Impressão:** múltiplas fichas salvas no navegador, exportação/importação em `.json` e folha de impressão A4.
+- **Ficha inicial em branco e personalizável:** começa zerada para preenchimento manual ou rápido, com escolha da cor de **Escritas & Detalhes** (bordas, marcadores, títulos e selos) e modo **Luz Noturna**.
+- **Assistente de Criação & Evolução (Nv 1–20):** suporte às **12 classes**, **9 espécies**, **4 antecedentes de origem** e talentos do **SRD 5.2**, além de subclasses em qualquer nível, **multiclasse** (até 4 classes com soma automática de Dados de Vida e espaços de magia), modos de PV (*Média*, *Rolar DV* ou *Manual*) e campos livres para homebrew.
+- **Combate, Vitalidade e Testes:** cálculo automático de C.A. (*Sem Armadura*, *Leve*, *Média*, *Pesada*, *Bárbaro*, *Monge* e *Dracônica* + escudo), **Exaustão** (`-2 × nível` nos testes de d20 e `-1,5 m × nível` no deslocamento), **Inspiração Heroica**, alertas visuais de vitalidade baixa/crítica (`0 PV`) e testes contra a morte.
+- **Fólio de Habilidades & Ações:** editor estruturado para ataques, CDs de salvaguarda, curas, vida temporária, bônus de C.A., reservas de cura e cargas com recarga em Descanso Curto/Longo.
+- **Rolador de Dados Integrado:** rolagens diretas de perícias, atributos, salvaguardas, iniciativa e ataques com modo normal, vantagem ou desvantagem.
+- **Magias, Descansos & Inventário:** espaços de magia automáticos ou manuais, concentração ativa, moedas (`PO`, `PP`, `PC`), carga em kg, **Maestria em Armas** e **Sintonia** (`0/3`).
+- **Desktop e Mobile:** layout de livro aberto com folhas duplas no desktop e modo **Códice de Bolso** dedicado para celulares, com barra superior em couro, alternador de fólios (`I` / `II`) e doca inferior de marca-páginas.
+- **Privacidade Local (LGPD) & Impressão:** fontes locais auto-hospedadas, backup/importação em `.JSON`, limpeza total de dados locais e impressão em folha A4.
 
 ## Como executar localmente
 
@@ -33,10 +35,14 @@ npm run lint
 - Vite
 - Tailwind CSS
 - Framer Motion
+- Fontsource (fontes locais auto-hospedadas)
 - IndexedDB (`idb`) & Lucide React
 
-## Licença e Conteúdo Aberto (SRD 5.2)
+## Licença, Privacidade e Termos Legais
 
-Este trabalho inclui material adaptado do [System Reference Document 5.2 ("SRD 5.2")](https://www.dndbeyond.com/srd) by Wizards of the Coast LLC, licenciado sob a [Creative Commons Attribution 4.0 International License (CC-BY-4.0)](https://creativecommons.org/licenses/by/4.0/legalcode).
+- **Código e Interface:** licenciados sob a [Licença MIT](./LICENSE).
+- **Regras Abertas (SRD 5.2):**
 
-Este é um projeto independente, de código aberto, sem afiliação ou endosso da Wizards of the Coast. Nenhum livro proprietário ou PDF de terceiros acompanha este repositório.
+> *This work includes material from the System Reference Document 5.2 (“SRD 5.2”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.*
+
+Este é um projeto gratuito, independente e sem fins lucrativos, sem afiliação ou endosso da Wizards of the Coast LLC. Nenhum livro proprietário ou PDF de terceiros acompanha este repositório. Consulte [LEGAL.md](./LEGAL.md) para ler os **Termos de Uso**, a **Política de Privacidade (LGPD — Lei nº 13.709/2018)** e os avisos de propriedade intelectual completos.

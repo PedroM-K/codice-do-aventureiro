@@ -1,10 +1,12 @@
 import React, { useRef } from 'react';
-import { BookOpen, Download, Upload } from 'lucide-react';
+import { BookOpen, Download, Palette, Scale, Upload } from 'lucide-react';
 
 export interface GrimoireBookActions {
   syncStatus: 'synced' | 'saving';
   sheetCount: number;
   onOpenSheetDrawer: () => void;
+  onOpenColors?: () => void;
+  onOpenLegal?: () => void;
   onExportJson: () => void;
   onImportJson: (json: string) => void;
 }
@@ -42,7 +44,7 @@ export const GrimoireColophonControls: React.FC<GrimoireColophonControlsProps> =
 
   return (
     <div
-      className={`no-print border-t border-[#3a2819]/25 pt-1.5 select-none ink-multiply ${className}`}
+      className={`no-print hidden lg:block border-t border-[#3a2819]/25 pt-1.5 select-none ink-multiply ${className}`}
     >
       <input
         ref={fileInputRef}
@@ -57,19 +59,34 @@ export const GrimoireColophonControls: React.FC<GrimoireColophonControlsProps> =
           <button
             type="button"
             onClick={actions.onOpenSheetDrawer}
-            className="inline-flex items-center gap-1 hover:text-[#7a1818] cursor-pointer transition-colors active:translate-y-[0.5px]"
+            className="inline-flex items-center gap-1 hover:text-[var(--ink-accent)] cursor-pointer transition-colors active:translate-y-[0.5px]"
             title="Gerenciar múltiplas fichas, PDF, luz e abertura do tomo"
           >
             <BookOpen className="h-2.5 w-2.5 opacity-80" />
             <span>Fichas ({actions.sheetCount})</span>
           </button>
 
+          {actions.onOpenColors && (
+            <>
+              <span className="text-[#75624e]/60" aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={actions.onOpenColors}
+                className="inline-flex items-center gap-1 hover:text-[var(--ink-accent)] cursor-pointer transition-colors active:translate-y-[0.5px]"
+                title="Cor dos detalhes"
+              >
+                <Palette className="h-2.5 w-2.5 opacity-80" />
+                <span>Cores</span>
+              </button>
+            </>
+          )}
+
           <span className="text-[#75624e]/60" aria-hidden="true">·</span>
 
           <button
             type="button"
             onClick={actions.onExportJson}
-            className="inline-flex items-center gap-1 hover:text-[#7a1818] cursor-pointer transition-colors active:translate-y-[0.5px]"
+            className="inline-flex items-center gap-1 hover:text-[var(--ink-accent)] cursor-pointer transition-colors active:translate-y-[0.5px]"
             title="Salvar ficha atual em arquivo (.JSON)"
           >
             <Download className="h-2.5 w-2.5 opacity-80" />
@@ -81,12 +98,27 @@ export const GrimoireColophonControls: React.FC<GrimoireColophonControlsProps> =
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1 hover:text-[#7a1818] cursor-pointer transition-colors active:translate-y-[0.5px]"
+            className="inline-flex items-center gap-1 hover:text-[var(--ink-accent)] cursor-pointer transition-colors active:translate-y-[0.5px]"
             title="Importar ficha a partir de arquivo (.JSON)"
           >
             <Upload className="h-2.5 w-2.5 opacity-80" />
             <span>Importar</span>
           </button>
+
+          {actions.onOpenLegal && (
+            <>
+              <span className="text-[#75624e]/60" aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={actions.onOpenLegal}
+                className="inline-flex items-center gap-1 hover:text-[var(--ink-accent)] cursor-pointer transition-colors active:translate-y-[0.5px]"
+                title="Licença SRD 5.2, Privacidade (LGPD) e Termos de Uso"
+              >
+                <Scale className="h-2.5 w-2.5 opacity-80" />
+                <span>Legal</span>
+              </button>
+            </>
+          )}
         </div>
 
         <span className="font-ink-num text-[9.5px] tracking-wider text-[#6e5843]/80">

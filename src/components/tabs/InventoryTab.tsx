@@ -9,6 +9,7 @@ import {
   WEAPON_MASTERY_SUMMARIES,
 } from '../../constants/srd2024Data';
 import { BaroqueCorner, RightPageBaroqueFrame } from '../common/GrimoireIcons';
+import { FolioBalloon, FolioHeader } from '../common/ManuscriptControls';
 import { InkNumberInput } from '../common/InkNumberInput';
 import {
   GrimoireColophonControls,
@@ -101,7 +102,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
       const target = prev.inventory.find((i) => i.id === id);
       if (!target) return prev;
       if (!target.attuned && calcAttunedCount(prev.inventory) >= 3) {
-        return prev; // Limite máximo de 3 itens sintonizados (5.5e 2024)
+        return prev; // Limite máximo de 3 itens sintonizados (SRD 5.2)
       }
       return {
         ...prev,
@@ -265,100 +266,118 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
     return true;
   });
 
-  const leftPage = (
+  const leftPage = page === 'right' ? null : (
     <div className="relative h-full w-full px-3 sm:px-6 lg:pl-9 lg:pr-8 py-2 sm:py-3 flex flex-col justify-between bg-transparent">
       <BaroqueCorner
         position="bottom-left"
-        className="hidden lg:block absolute bottom-1.5 left-5 text-[#241a11]/90 ink-multiply"
+        className="hidden lg:block absolute bottom-1.5 left-5 text-[var(--ink-border)] transition-colors duration-200"
         size={68}
       />
 
-      <div className="relative z-10 flex-1 flex flex-col justify-start space-y-5 ink-multiply">
-        <div className="text-center pt-1 pb-1 border-b border-[#3a2819]/40">
-          <h2 className="font-calligraphy text-2xl sm:text-[26px] font-semibold tracking-wide text-[#181009] leading-none">
-            Tesouro & Moedas
-          </h2>
-        </div>
+      <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-start space-y-3.5 ink-multiply">
+        <FolioHeader title="Moedas" />
 
-        {/* Moedas (PO, PP, PC) em Livro-Razão Antigo */}
-        <div className="space-y-3 px-1">
-          {[
-            { key: 'po' as const, label: 'Peças de Ouro (PO)', sub: 'Cunhagem padrão', accent: 'text-[#8c5e14]' },
-            { key: 'pp' as const, label: 'Peças de Prata (PP)', sub: '10 PP = 1 PO', accent: 'text-[#4a5560]' },
-            { key: 'pc' as const, label: 'Peças de Cobre (PC)', sub: '100 PC = 1 PO', accent: 'text-[#7a1818]' },
-          ].map(({ key, label, sub, accent }) => (
-            <div
-              key={key}
-              className="flex items-baseline justify-between border-b-[1.3px] border-[#261b12]/55 pb-1.5"
-            >
-              <div>
-                <span className={`font-serif italic font-bold text-base block ${accent}`}>
-                  {label}
-                </span>
-                <span className="font-serif italic text-[11px] text-[#6e5843]">{sub}</span>
+        {/* Moedas (PO, PP, PC) em Balão Ornamentado */}
+        <FolioBalloon cornerSize={24} insetPx={3} delay={0.04} className="px-4 py-3">
+          <div className="space-y-2.5">
+            {[
+              { key: 'po' as const, label: 'Peças de Ouro (PO)', sub: '', accent: 'text-[#8c5e14]' },
+              { key: 'pp' as const, label: 'Peças de Prata (PP)', sub: '10 PP = 1 PO', accent: 'text-[#4a5560]' },
+              { key: 'pc' as const, label: 'Peças de Cobre (PC)', sub: '100 PC = 1 PO', accent: 'text-[#7a1818]' },
+            ].map(({ key, label, sub, accent }, idx) => (
+              <div
+                key={key}
+                className={`flex items-baseline justify-between ${
+                  idx < 2 ? 'border-b border-[var(--ink-border-soft)] pb-2' : 'pb-0.5'
+                }`}
+              >
+                <div>
+                  <span className={`font-serif italic font-bold text-base block ${accent}`}>
+                    {label}
+                  </span>
+                  {sub && <span className="font-serif italic text-[11px] text-[#6e5843]">{sub}</span>}
+                </div>
+                <InkNumberInput
+                  allowEmpty
+                  min={0}
+                  fallbackValue={0}
+                  placeholder="—"
+                  value={sheet.currencies[key] > 0 ? sheet.currencies[key] : undefined}
+                  onCommit={(val) => handleCurrencyChange(key, val ?? 0)}
+                  className="w-20 bg-transparent border-b border-[var(--ink-border-soft)] text-right font-ink-num text-2xl font-bold text-[#181009] placeholder:text-[#75624e]/45 focus:outline-none focus:border-[var(--ink-accent)]"
+                />
               </div>
-              <InkNumberInput
-                min={0}
-                fallbackValue={0}
-                value={sheet.currencies[key]}
-                onCommit={(val) => handleCurrencyChange(key, val ?? 0)}
-                className="w-20 bg-transparent border-b border-[#3a2819]/60 text-right font-ink-num text-2xl font-bold text-[#181009] focus:outline-none focus:border-[#8c5e14]"
-              />
+            ))}
+          </div>
+        </FolioBalloon>
+
+        {/* Itens Equipados e Carga Total em Balão Ornamentado */}
+        <FolioBalloon cornerSize={24} insetPx={3} delay={0.09} className="flex-1 min-h-0 flex flex-col px-4 py-3">
+          <div className="flex-1 min-h-0 flex flex-col space-y-1.5">
+            <div className="border-b border-[var(--ink-border-soft)] pb-1 flex items-baseline justify-between gap-2">
+              <span className="font-serif italic text-sm font-bold text-[var(--ink-accent)]">
+                Equipado ({sheet.inventory.filter((i) => i.equipped).length})
+              </span>
+              <span
+                className={`font-ink-num text-[11px] font-semibold transition-all ${
+                  attunedCount >= 3
+                    ? 'text-[#7a1818] animate-gold-shimmer px-1.5 rounded-sm bg-[#7a1818]/8'
+                    : 'text-[#452466]'
+                }`}
+                title="Itens Mágicos em Sintonização simultânea (máx. 3 nas regras 2024)"
+              >
+                Sintonia: {attunedCount}/3
+              </span>
+              <span
+                className={`font-ink-num text-xs ${
+                  (sheet.abilities.FOR?.value || 0) > 0 &&
+                  totalWeight > (sheet.abilities.FOR?.value || 0) * 7.5
+                    ? 'font-bold text-[#8b1414] animate-pulse'
+                    : 'text-[#5c462e]'
+                }`}
+                title={
+                  (sheet.abilities.FOR?.value || 0) > 0
+                    ? `Capacidade de carga: ${(sheet.abilities.FOR?.value || 0) * 7.5} kg (FOR × 7,5)`
+                    : 'Peso somado de todos os itens'
+                }
+              >
+                {totalWeight} kg
+              </span>
             </div>
-          ))}
-        </div>
-
-        {/* Itens Equipados e Carga Total */}
-        <div className="pt-2 space-y-1.5 pb-2">
-          <div className="border-b border-[#3a2819]/40 pb-0.5 flex items-baseline justify-between gap-2">
-            <span className="font-serif italic text-sm font-bold text-[#181009]">
-              Equipado ({sheet.inventory.filter((i) => i.equipped).length})
-            </span>
-            <span
-              className={`font-ink-num text-[11px] font-semibold ${attunedCount >= 3 ? 'text-[#7a1818]' : 'text-[#452466]'}`}
-              title="Itens Mágicos em Sintonização simultânea (máx. 3 nas regras 2024)"
-            >
-              Sintonia: {attunedCount}/3
-            </span>
-            <span className="font-ink-num text-xs text-[#5c462e]" title="Peso somado de todos os itens">
-              {totalWeight} kg
-            </span>
+            <div className="flex-1 min-h-0 space-y-1 overflow-y-auto antique-scrollbar pr-1">
+              {sheet.inventory.filter((i) => i.equipped).length === 0 ? (
+                <p className="font-serif italic text-xs text-[#75624e] py-2">
+                  Nenhum item equipado.
+                </p>
+              ) : (
+                sheet.inventory
+                  .filter((i) => i.equipped)
+                  .map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-baseline justify-between border-b border-[var(--ink-border-soft)]/50 py-0.5 font-serif text-sm"
+                    >
+                      <span className="italic font-semibold text-[#181009]">{item.name}</span>
+                      <span className="font-ink-num text-xs text-[#214b57]">×{item.quantity}</span>
+                    </div>
+                  ))
+              )}
+            </div>
           </div>
-          <div className="space-y-1 max-h-[180px] overflow-y-auto antique-scrollbar pr-1">
-            {sheet.inventory.filter((i) => i.equipped).length === 0 ? (
-              <p className="font-serif italic text-xs text-[#75624e] py-2">
-                Nenhum item marcado como equipado.
-              </p>
-            ) : (
-              sheet.inventory
-                .filter((i) => i.equipped)
-                .map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-baseline justify-between border-b border-[#261b12]/25 py-0.5 font-serif text-sm"
-                  >
-                    <span className="italic font-semibold text-[#181009]">{item.name}</span>
-                    <span className="font-ink-num text-xs text-[#214b57]">×{item.quantity}</span>
-                  </div>
-                ))
-            )}
-          </div>
-        </div>
+        </FolioBalloon>
 
-        <GrimoireColophonControls actions={bookActions} className="mt-auto pt-2 pb-1 lg:ml-[72px] w-full max-w-[244px]" />
+        <GrimoireColophonControls actions={bookActions} className="mt-auto pt-1 pb-0.5 lg:ml-[54px] w-full max-w-[345px]" />
       </div>
     </div>
   );
 
-  const rightPage = (
-    <div className="relative h-full w-full px-3 sm:px-6 lg:pl-7 lg:pr-4 py-2 sm:py-3 flex flex-col">
-      <div className="relative flex-1 flex flex-col px-6 sm:px-8 pt-3 pb-5 min-h-0">
+  const rightPage = page === 'left' ? null : (
+    <div className="relative h-full w-full px-2 sm:px-6 lg:pl-7 lg:pr-4 py-2 sm:py-3 flex flex-col">
+      <div className="relative flex-1 flex flex-col px-4 sm:px-8 pt-3 pb-5 min-h-0">
         <RightPageBaroqueFrame />
 
-        <div className="relative z-10 text-center mb-2 ink-multiply">
-          <h2 className="font-calligraphy text-[26px] xl:text-[30px] font-semibold tracking-wide text-[#181009] leading-none">
-            Inventário
-          </h2>
+        <div className="relative z-10 mb-2 ink-multiply">
+          <FolioHeader title="Inventário" />
         </div>
 
         <div className="relative z-10 space-y-1.5 border-b border-[#261b12]/50 pb-1.5 mb-2 ink-multiply">
@@ -370,7 +389,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
               aria-label="Adicionar equipamento SRD 2024"
               value=""
               onChange={(e) => handleAddSrdPreset(e.target.value)}
-              className="bg-transparent border-b border-[#3a2819]/40 font-serif italic text-[11px] font-semibold text-[#214b57] focus:outline-none cursor-pointer max-w-[138px]"
+              className="folio-select font-serif italic text-[11px] font-semibold text-[#214b57] max-w-[144px]"
             >
               <option value="">+ Equip. SRD...</option>
               <optgroup label="Armas (com Maestria 2024)">
@@ -403,7 +422,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
               className="flex items-center gap-0.5 font-serif italic text-xs font-bold text-[#181009] hover:text-[#7a1818] active:translate-y-[0.5px] transition-all cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Anotar Item</span>
+              <span>Novo item</span>
             </button>
           </div>
 
@@ -424,7 +443,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
         <div className="relative z-10 flex-1 overflow-y-auto antique-scrollbar pr-1 space-y-1.5 min-h-0 ink-multiply">
           {filteredInventory.length === 0 ? (
             <div className="py-10 text-center text-[#6e5843] font-serif italic text-sm">
-              {sheet.inventory.length === 0 ? 'A mochila está vazia.' : 'Nenhum item encontrado com este filtro.'}
+              {sheet.inventory.length === 0 ? 'Mochila vazia.' : 'Nenhum item encontrado.'}
               {sheet.inventory.length === 0 && (
                 <div className="mt-2">
                   <button
@@ -432,7 +451,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                     onClick={handleAddItem}
                     className="text-xs font-bold text-[#7a1818] underline cursor-pointer"
                   >
-                    + Anotar primeiro equipamento
+                    + Novo item
                   </button>
                 </div>
               )}
@@ -468,7 +487,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                         value={item.name}
                         onClick={(e) => e.stopPropagation()}
                         onChange={(e) => handleUpdateItem(item.id, { name: e.target.value })}
-                        className="flex-1 bg-transparent border-b border-transparent hover:border-[#3a2819]/40 focus:border-[#7a1818] font-serif font-bold text-sm text-[#181009] focus:outline-none min-w-0"
+                        className="flex-1 bg-transparent border-b border-transparent hover:border-[#3a2819]/40 focus:border-[var(--ink-accent)] font-serif font-bold text-sm text-[#181009] focus:outline-none min-w-0"
                       />
                       {item.weaponMastery && (
                         <span
@@ -542,7 +561,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                                   })
                                 }
                                 aria-label={`Peso unitário de ${item.name} em kg`}
-                                className="w-14 bg-transparent border-b border-[#3a2819]/45 text-center font-ink-num font-bold text-[#181009] focus:outline-none focus:border-[#7a1818]"
+                                className="w-14 bg-transparent border-b border-[#3a2819]/45 text-center font-ink-num font-bold text-[#181009] focus:outline-none focus:border-[var(--ink-accent)]"
                               />
                             </label>
 
@@ -561,7 +580,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                                 item.attuned
                                   ? 'Sintonizado (clique para romper vínculo)'
                                   : attunedCount >= 3
-                                    ? 'Limite de 3 sintonizações atingido (5.5e)'
+                                    ? 'Limite de 3 sintonizações atingido (SRD 5.2)'
                                     : 'Vincular sintonização mágica (máx. 3)'
                               }
                             >
@@ -573,7 +592,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                             rows={2}
                             value={item.description}
                             onChange={(e) => handleUpdateItem(item.id, { description: e.target.value })}
-                            className="w-full bg-transparent border-b border-[#3a2819]/40 font-serif text-xs leading-relaxed text-[#181009] focus:outline-none focus:border-[#7a1818] resize-none"
+                            className="w-full bg-transparent border-b border-[#3a2819]/40 font-serif text-xs leading-relaxed text-[#181009] focus:outline-none focus:border-[var(--ink-accent)] resize-none"
                             placeholder="Propriedades, dano, notas..."
                           />
 

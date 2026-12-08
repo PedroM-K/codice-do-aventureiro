@@ -1,14 +1,22 @@
 import React, { useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Camera, Sparkles, Trash2, User } from 'lucide-react';
+import { Camera, Trash2, User } from 'lucide-react';
 import type { CharacterSheet } from '../../types/dnd';
 import { BaroqueCorner, RightPageBaroqueFrame } from '../common/GrimoireIcons';
+import { FolioBalloon, FolioHeader } from '../common/ManuscriptControls';
 import { InkNumberInput } from '../common/InkNumberInput';
 import {
   GrimoireColophonControls,
   type GrimoireBookActions,
 } from '../common/GrimoireColophonControls';
 import { getNextLevelXp } from '../../utils/dndRules';
+import {
+  findSrdClassByName,
+  SRD_BACKGROUNDS,
+  SRD_CLASSES,
+  SRD_ORIGIN_FEATS,
+  SRD_SPECIES,
+} from '../../constants/srd2024Data';
 
 interface ProfileTabProps {
   sheet: CharacterSheet;
@@ -100,52 +108,63 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
   };
 
   const handleProfileFieldChange = (field: keyof CharacterSheet['profile'], value: unknown) => {
-    onUpdate((prev) => ({
-      ...prev,
-      profile: {
-        ...prev.profile,
-        [field]: value,
-      },
-    }));
+    onUpdate((prev) => {
+      const nextDismissed = prev.dismissedAutoFeatureIds
+        ? prev.dismissedAutoFeatureIds.filter((id) => {
+            if (field === 'characterClass') return !id.startsWith('auto_class_') && !id.startsWith('class_');
+            if (field === 'subclass') return !id.startsWith('auto_sub_');
+            if (field === 'race') return !id.startsWith('auto_species_') && !id.startsWith('species_');
+            if (field === 'originFeat') return !id.startsWith('auto_feat_');
+            return true;
+          })
+        : undefined;
+      return {
+        ...prev,
+        dismissedAutoFeatureIds: nextDismissed,
+        profile: {
+          ...prev.profile,
+          [field]: value,
+        },
+      };
+    });
   };
+  const currentSrdClass = findSrdClassByName(sheet.profile.characterClass);
 
-  const leftPage = (
+  const leftPage = page === 'right' ? null : (
     <div className="relative h-full w-full px-3 sm:px-6 lg:pl-9 lg:pr-8 py-2 sm:py-3 flex flex-col justify-between bg-transparent">
       <BaroqueCorner
         position="bottom-left"
-        className="hidden lg:block absolute bottom-1.5 left-5 text-[#241a11]/90 ink-multiply"
+        className="hidden lg:block absolute bottom-1.5 left-5 text-[var(--ink-border)] transition-colors duration-200"
         size={68}
       />
 
       <div className="relative z-10 flex-1 flex flex-col justify-start space-y-2.5 ink-multiply">
-        <div className="text-center pt-1 pb-1 flex flex-col items-center gap-1.5">
-          <h2 className="font-calligraphy text-2xl sm:text-[26px] font-semibold tracking-wide text-[#181009] leading-none">
-            Identidade do Personagem
-          </h2>
+        <div className="text-center pt-1 pb-0.5 flex flex-col items-center gap-1.5">
+          <FolioHeader title="Identidade" />
           {onOpenBuilder && (
             <button
               type="button"
               onClick={onOpenBuilder}
-              className="inline-flex items-center gap-1.5 rounded-sm border border-[#7a1818]/45 bg-[#7a1818]/10 hover:bg-[#7a1818] hover:text-[#f4ead2] px-2.5 py-0.5 font-serif italic text-[11px] font-bold text-[#7a1818] transition-colors cursor-pointer"
+              className="inline-flex items-center rounded-sm border border-[var(--ink-accent)]/45 bg-[var(--ink-accent)]/10 hover:bg-[var(--ink-accent)] hover:text-[#f4ead2] px-2.5 py-0.5 font-serif italic text-[11px] font-bold text-[var(--ink-accent)] transition-colors cursor-pointer"
             >
-              <Sparkles className="h-3 w-3" />
-              <span>Assistente 5.5e · Criar / Evoluir</span>
+              <span>Criar / Evoluir</span>
             </button>
           )}
         </div>
 
-        {/* Retrato com Desvanecimento Suave nas Bordas e Cantos sobre o Pergaminho */}
-        <div className="flex flex-col items-center py-0.5">
-          <div
-            className={`relative group w-40 h-44 sm:w-44 sm:h-48 flex items-center justify-center transition-all ${
-              sheet.profile.portrait
-                ? 'bg-transparent'
-                : 'border border-dashed border-[#3a2819]/45 bg-[#3a2819]/[0.03] cursor-pointer hover:bg-[#3a2819]/[0.06]'
-            }`}
-            onClick={() => {
-              fileInputRef.current?.click();
-            }}
-          >
+        {/* Balão do Retrato */}
+        <FolioBalloon cornerSize={18} delay={0.04} className="mx-auto py-2 px-3">
+          <div className="flex flex-col items-center">
+            <div
+              className={`relative group w-36 h-40 sm:w-40 sm:h-44 flex items-center justify-center transition-all ${
+                sheet.profile.portrait
+                  ? 'bg-transparent'
+                  : 'border border-dashed border-[#3a2819]/45 bg-[#3a2819]/[0.03] cursor-pointer hover:bg-[#3a2819]/[0.06]'
+              }`}
+              onClick={() => {
+                fileInputRef.current?.click();
+              }}
+            >
             {sheet.profile.portrait ? (
               <div
                 className="w-full h-full overflow-hidden flex items-center justify-center"
@@ -169,8 +188,7 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             ) : (
               <div className="flex flex-col items-center justify-center text-center p-3 text-[#5c462e]">
                 <User className="h-12 w-12 stroke-[1.2] mb-1.5 opacity-60" />
-                <span className="font-serif italic text-xs">Sem retrato gravado</span>
-                <span className="font-serif italic text-[10px] opacity-75 mt-0.5">Clique para escolher</span>
+                <span className="font-serif italic text-xs">Retrato</span>
               </div>
             )}
 
@@ -238,48 +256,53 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
             }}
             className="hidden"
           />
-        </div>
+          </div>
+        </FolioBalloon>
 
-        {/* Campos Manuscritos em Linhas de Tinta — Edição Direta */}
-        <div className="space-y-3 pt-1 px-1 sm:px-2">
+        {/* Balão de Dados Básicos */}
+        <FolioBalloon cornerSize={18} delay={0.09} className="px-4 py-2.5">
+          <div className="space-y-2.5">
           <div>
             <label className="block font-serif italic text-[11px] font-semibold text-[#5c462e] tracking-wide">
-              Nome do Personagem
+              Nome
             </label>
             <input
               type="text"
               value={sheet.profile.name}
               onChange={(e) => handleProfileFieldChange('name', e.target.value)}
-              className="w-full bg-transparent border-b-[1.4px] border-[#261b12]/60 hover:border-[#261b12]/85 pb-0.5 font-serif text-xl font-bold text-[#181009] focus:outline-none focus:border-[#7a1818]"
-              placeholder="Inscreva o nome..."
+              className="w-full bg-transparent border-b-[1.4px] border-[#261b12]/60 hover:border-[#261b12]/85 pb-0.5 font-serif text-xl font-bold text-[#181009] focus:outline-none focus:border-[var(--ink-accent)]"
+              placeholder=""
             />
           </div>
 
           <div className="grid grid-cols-2 gap-5">
             <div>
               <label className="block font-serif italic text-[11px] font-semibold text-[#5c462e] tracking-wide">
-                Nível {getNextLevelXp(sheet.profile.level || 1) ? `(Próx.: ${getNextLevelXp(sheet.profile.level || 1)?.toLocaleString('pt-BR')} XP)` : '(Nível Máximo)'}
+                Nível{sheet.profile.level > 0 && getNextLevelXp(sheet.profile.level) ? ` · Próx. ${getNextLevelXp(sheet.profile.level)?.toLocaleString('pt-BR')} XP` : ''}
               </label>
               <InkNumberInput
+                allowEmpty
                 min={0}
                 max={20}
                 fallbackValue={0}
-                value={sheet.profile.level}
+                placeholder=""
+                value={sheet.profile.level > 0 ? sheet.profile.level : undefined}
                 onCommit={(val) => handleProfileFieldChange('level', val ?? 0)}
-                className="w-full bg-transparent border-b-[1.4px] border-[#261b12]/60 hover:border-[#261b12]/85 pb-0.5 font-ink-num text-lg font-bold text-[#181009] focus:outline-none focus:border-[#7a1818]"
+                className="w-full bg-transparent border-b-[1.4px] border-[#261b12]/60 hover:border-[#261b12]/85 pb-0.5 font-ink-num text-lg font-bold text-[#181009] focus:outline-none focus:border-[var(--ink-accent)]"
               />
             </div>
 
             <div>
               <label className="block font-serif italic text-[11px] font-semibold text-[#5c462e] tracking-wide">
-                Antecedentes
+                Antecedente
               </label>
               <input
                 type="text"
+                list="profile-backgrounds-list"
                 value={sheet.profile.background}
                 onChange={(e) => handleProfileFieldChange('background', e.target.value)}
-                className="w-full bg-transparent border-b-[1.4px] border-[#261b12]/60 hover:border-[#261b12]/85 pb-0.5 font-serif text-base font-semibold text-[#181009] focus:outline-none focus:border-[#7a1818]"
-                placeholder="Ex: Soldado, Sábio..."
+                className="w-full bg-transparent border-b-[1.4px] border-[#261b12]/60 hover:border-[#261b12]/85 pb-0.5 font-serif text-base font-semibold text-[#181009] focus:outline-none focus:border-[var(--ink-accent)]"
+                placeholder=""
               />
             </div>
           </div>
@@ -287,135 +310,196 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
           <div className="grid grid-cols-2 gap-5">
             <div>
               <label className="block font-serif italic text-[11px] font-semibold text-[#5c462e] tracking-wide">
-                Classe {sheet.profile.subclass ? `(${sheet.profile.subclass})` : '& Arquétipo'}
+                Classe
               </label>
               <input
                 type="text"
+                list="profile-classes-list"
                 value={sheet.profile.characterClass}
                 onChange={(e) => handleProfileFieldChange('characterClass', e.target.value)}
-                className="w-full bg-transparent border-b-[1.4px] border-[#261b12]/60 hover:border-[#261b12]/85 pb-0.5 font-serif text-base font-semibold text-[#181009] focus:outline-none focus:border-[#7a1818]"
-                placeholder="Ex: Guerreiro, Mago..."
+                className="w-full bg-transparent border-b-[1.4px] border-[#261b12]/60 hover:border-[#261b12]/85 pb-0.5 font-serif text-base font-semibold text-[#181009] focus:outline-none focus:border-[var(--ink-accent)]"
+                placeholder=""
               />
             </div>
 
             <div>
               <label className="block font-serif italic text-[11px] font-semibold text-[#5c462e] tracking-wide">
-                Espécie / Linhagem
+                Espécie
               </label>
               <input
                 type="text"
+                list="profile-species-list"
                 value={sheet.profile.race}
                 onChange={(e) => handleProfileFieldChange('race', e.target.value)}
-                className="w-full bg-transparent border-b-[1.4px] border-[#261b12]/60 hover:border-[#261b12]/85 pb-0.5 font-serif text-base font-semibold text-[#181009] focus:outline-none focus:border-[#7a1818]"
-                placeholder="Ex: Humano, Elfo..."
+                className="w-full bg-transparent border-b-[1.4px] border-[#261b12]/60 hover:border-[#261b12]/85 pb-0.5 font-serif text-base font-semibold text-[#181009] focus:outline-none focus:border-[var(--ink-accent)]"
+                placeholder=""
               />
             </div>
           </div>
 
-          {(sheet.profile.originFeat || sheet.profile.level >= 3) && (
-            <div className="grid grid-cols-2 gap-5">
-              <div>
-                <label className="block font-serif italic text-[11px] font-semibold text-[#5c462e] tracking-wide">
-                  Subclasse (Nv 3+)
-                </label>
-                <input
-                  type="text"
-                  value={sheet.profile.subclass || ''}
-                  onChange={(e) => handleProfileFieldChange('subclass', e.target.value)}
-                  className="w-full bg-transparent border-b-[1.2px] border-[#261b12]/50 pb-0.5 font-serif text-sm font-semibold text-[#181009] focus:outline-none focus:border-[#7a1818]"
-                  placeholder="Arquétipo / Juramento..."
-                />
-              </div>
-              <div>
-                <label className="block font-serif italic text-[11px] font-semibold text-[#5c462e] tracking-wide">
-                  Talento de Origem
-                </label>
-                <input
-                  type="text"
-                  value={sheet.profile.originFeat || ''}
-                  onChange={(e) => handleProfileFieldChange('originFeat', e.target.value)}
-                  className="w-full bg-transparent border-b-[1.2px] border-[#261b12]/50 pb-0.5 font-serif text-sm font-semibold text-[#181009] focus:outline-none focus:border-[#7a1818]"
-                  placeholder="Ex: Alerta, Vigoroso..."
-                />
-              </div>
+          <div className="grid grid-cols-2 gap-5">
+            <div>
+              <label className="block font-serif italic text-[11px] font-semibold text-[#5c462e] tracking-wide">
+                Subclasse
+              </label>
+              <input
+                type="text"
+                list="profile-subclasses-list"
+                value={sheet.profile.subclass || ''}
+                onChange={(e) => handleProfileFieldChange('subclass', e.target.value)}
+                className="w-full bg-transparent border-b-[1.2px] border-[#261b12]/50 pb-0.5 font-serif text-sm font-semibold text-[#181009] focus:outline-none focus:border-[var(--ink-accent)]"
+                placeholder=""
+              />
             </div>
-          )}
-        </div>
+            <div>
+              <label className="block font-serif italic text-[11px] font-semibold text-[#5c462e] tracking-wide">
+                Talento
+              </label>
+              <input
+                type="text"
+                list="profile-feats-list"
+                value={sheet.profile.originFeat || ''}
+                onChange={(e) => handleProfileFieldChange('originFeat', e.target.value)}
+                className="w-full bg-transparent border-b-[1.2px] border-[#261b12]/50 pb-0.5 font-serif text-sm font-semibold text-[#181009] focus:outline-none focus:border-[var(--ink-accent)]"
+                placeholder=""
+              />
+            </div>
+          </div>
 
-        <GrimoireColophonControls actions={bookActions} className="mt-auto pt-2 pb-1 lg:ml-[72px] w-full max-w-[244px]" />
+          <datalist id="profile-classes-list">
+            {SRD_CLASSES.map((c) => (
+              <option key={c.id} value={c.name} />
+            ))}
+          </datalist>
+          <datalist id="profile-species-list">
+            {SRD_SPECIES.map((s) => (
+              <option key={s.id} value={s.name} />
+            ))}
+          </datalist>
+          <datalist id="profile-backgrounds-list">
+            {SRD_BACKGROUNDS.map((b) => (
+              <option key={b.id} value={b.name} />
+            ))}
+          </datalist>
+          <datalist id="profile-subclasses-list">
+            {(currentSrdClass ? currentSrdClass.subclasses : SRD_CLASSES.flatMap((c) => c.subclasses)).map(
+              (sc) => (
+                <option key={sc} value={sc} />
+              )
+            )}
+          </datalist>
+          <datalist id="profile-feats-list">
+            {SRD_ORIGIN_FEATS.map((f) => (
+              <option key={f.name} value={f.name} />
+            ))}
+            <option value="Vigoroso" />
+          </datalist>
+          </div>
+        </FolioBalloon>
+
+        <GrimoireColophonControls actions={bookActions} className="mt-auto pt-2 pb-1 lg:ml-[54px] w-full max-w-[345px]" />
       </div>
     </div>
   );
 
-  const rightPage = (
-    <div className="relative h-full w-full px-3 sm:px-6 lg:pl-7 lg:pr-4 py-2 sm:py-3 flex flex-col">
-      <div className="relative flex-1 flex flex-col px-6 sm:px-8 pt-3 pb-5 min-h-0">
+  const rightPage = page === 'left' ? null : (
+    <div className="relative h-full w-full px-2 sm:px-6 lg:pl-7 lg:pr-4 py-2 sm:py-3 flex flex-col">
+      <div className="relative flex-1 flex flex-col px-4 sm:px-8 pt-3 pb-5 min-h-0">
         <RightPageBaroqueFrame />
 
-        <div className="relative z-10 text-center mb-3 ink-multiply">
-          <h2 className="font-calligraphy text-[26px] xl:text-[30px] font-semibold tracking-wide text-[#181009] leading-none">
-            Crônicas & Aparência
-          </h2>
+        <div className="relative z-10 mb-3 ink-multiply">
+          <FolioHeader title="Crônicas" />
         </div>
 
-        <div className="relative z-10 flex-1 flex flex-col space-y-3.5 min-h-0 ink-multiply">
-          <div className="grid grid-cols-3 gap-4">
-            <div>
-              <label className="block font-serif italic text-[11px] font-semibold text-[#5c462e]">
-                Idade
+        <div className="relative z-10 flex-1 flex flex-col space-y-3 min-h-0 ink-multiply">
+          <FolioBalloon cornerSize={16} delay={0.06} className="px-4 py-2.5">
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <label className="block font-serif italic text-[11px] font-semibold text-[#5c462e]">
+                  Idade
+                </label>
+                <input
+                  type="text"
+                  value={sheet.profile.age}
+                  onChange={(e) => handleProfileFieldChange('age', e.target.value)}
+                  className="w-full bg-transparent border-b-[1.2px] border-[#261b12]/55 hover:border-[#261b12]/85 pb-0.5 font-serif text-sm font-semibold text-[#181009] focus:outline-none focus:border-[var(--ink-accent)]"
+                  placeholder=""
+                />
+              </div>
+
+              <div>
+                <label className="block font-serif italic text-[11px] font-semibold text-[#5c462e]">
+                  Altura
+                </label>
+                <input
+                  type="text"
+                  value={sheet.profile.height}
+                  onChange={(e) => handleProfileFieldChange('height', e.target.value)}
+                  className="w-full bg-transparent border-b-[1.2px] border-[#261b12]/55 hover:border-[#261b12]/85 pb-0.5 font-serif text-sm font-semibold text-[#181009] focus:outline-none focus:border-[var(--ink-accent)]"
+                  placeholder=""
+                />
+              </div>
+
+              <div>
+                <label className="block font-serif italic text-[11px] font-semibold text-[#5c462e]">
+                  Aparência
+                </label>
+                <input
+                  type="text"
+                  value={sheet.profile.appearance}
+                  onChange={(e) => handleProfileFieldChange('appearance', e.target.value)}
+                  className="w-full bg-transparent border-b-[1.2px] border-[#261b12]/55 hover:border-[#261b12]/85 pb-0.5 font-serif text-sm font-semibold text-[#181009] focus:outline-none focus:border-[var(--ink-accent)]"
+                  placeholder=""
+                />
+              </div>
+            </div>
+          </FolioBalloon>
+
+          <FolioBalloon cornerSize={22} insetPx={3} delay={0.1} className="flex-1 flex flex-col min-h-0 px-4 py-2.5">
+            <div className="flex-1 flex flex-col min-h-0 h-full">
+              <label
+                htmlFor="profile-backstory"
+                className="block font-serif italic text-xs font-bold text-[var(--ink-accent)] mb-1"
+              >
+                Histórico
               </label>
-              <input
-                type="text"
-                value={sheet.profile.age}
-                onChange={(e) => handleProfileFieldChange('age', e.target.value)}
-                className="w-full bg-transparent border-b-[1.2px] border-[#261b12]/55 hover:border-[#261b12]/85 pb-0.5 font-serif text-sm font-semibold text-[#181009] focus:outline-none focus:border-[#7a1818]"
-                placeholder="24 anos"
+              <textarea
+                id="profile-backstory"
+                value={sheet.profile.backstory}
+                onChange={(e) => handleProfileFieldChange('backstory', e.target.value)}
+                className="flex-1 w-full min-h-[165px] lg:min-h-[110px] bg-transparent border-t border-[var(--ink-border-soft)] py-1.5 font-serif text-[15px] text-[#181009] focus:outline-none focus:border-[var(--ink-accent)] resize-none antique-scrollbar"
+                placeholder=""
+                style={{
+                  backgroundImage:
+                    'repeating-linear-gradient(transparent, transparent 23px, rgba(45, 31, 18, 0.22) 23px, rgba(45, 31, 18, 0.22) 24px)',
+                  lineHeight: '24px',
+                }}
               />
             </div>
+          </FolioBalloon>
 
-            <div>
-              <label className="block font-serif italic text-[11px] font-semibold text-[#5c462e]">
-                Altura / Porte
+          <FolioBalloon cornerSize={22} insetPx={3} delay={0.14} className="flex-1 flex flex-col min-h-0 px-4 py-2.5">
+            <div className="flex-1 flex flex-col min-h-0 h-full">
+              <label
+                htmlFor="profile-notes"
+                className="block font-serif italic text-xs font-bold text-[var(--ink-accent)] mb-1"
+              >
+                Anotações
               </label>
-              <input
-                type="text"
-                value={sheet.profile.height}
-                onChange={(e) => handleProfileFieldChange('height', e.target.value)}
-                className="w-full bg-transparent border-b-[1.2px] border-[#261b12]/55 hover:border-[#261b12]/85 pb-0.5 font-serif text-sm font-semibold text-[#181009] focus:outline-none focus:border-[#7a1818]"
-                placeholder="1,80 m"
+              <textarea
+                id="profile-notes"
+                value={sheet.profile.notes || ''}
+                onChange={(e) => handleProfileFieldChange('notes', e.target.value)}
+                className="flex-1 w-full min-h-[165px] lg:min-h-[110px] bg-transparent border-t border-[var(--ink-border-soft)] py-1.5 font-serif text-[15px] text-[#181009] focus:outline-none focus:border-[var(--ink-accent)] resize-none antique-scrollbar"
+                placeholder=""
+                style={{
+                  backgroundImage:
+                    'repeating-linear-gradient(transparent, transparent 23px, rgba(45, 31, 18, 0.22) 23px, rgba(45, 31, 18, 0.22) 24px)',
+                  lineHeight: '24px',
+                }}
               />
             </div>
-
-            <div>
-              <label className="block font-serif italic text-[11px] font-semibold text-[#5c462e]">
-                Aparência
-              </label>
-              <input
-                type="text"
-                value={sheet.profile.appearance}
-                onChange={(e) => handleProfileFieldChange('appearance', e.target.value)}
-                className="w-full bg-transparent border-b-[1.2px] border-[#261b12]/55 hover:border-[#261b12]/85 pb-0.5 font-serif text-sm font-semibold text-[#181009] focus:outline-none focus:border-[#7a1818]"
-                placeholder="Traços..."
-              />
-            </div>
-          </div>
-
-          <div className="flex-1 flex flex-col min-h-0">
-            <label className="block font-serif italic text-xs font-semibold text-[#5c462e] mb-1">
-              Histórico, Juramentos & Memórias
-            </label>
-            <textarea
-              value={sheet.profile.backstory}
-              onChange={(e) => handleProfileFieldChange('backstory', e.target.value)}
-              className="flex-1 w-full bg-transparent border-t border-b border-[#261b12]/35 py-2 font-serif text-[15.5px] leading-[1.8] text-[#181009] focus:outline-none focus:border-[#7a1818] resize-none antique-scrollbar"
-              placeholder="Escreva aqui os feitos, aliados, juramentos e memórias do personagem..."
-              style={{
-                backgroundImage:
-                  'repeating-linear-gradient(transparent, transparent 24px, rgba(45, 31, 18, 0.22) 24px, rgba(45, 31, 18, 0.22) 25px)',
-                lineHeight: '25px',
-              }}
-            />
-          </div>
+          </FolioBalloon>
         </div>
       </div>
     </div>

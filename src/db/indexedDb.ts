@@ -2,12 +2,23 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type {
   AbilityName,
   ActiveTab,
+  BalloonTone,
+  BookThemeConfig,
+  CharacterClassEntry,
   CharacterSheet,
+  FeatureActionType,
+  FeatureCategory,
+  FeatureEffectType,
+  FeatureRechargeType,
+  HitDiceState,
   MetaStore,
+  PageTone,
   SavingThrowEntry,
   SpellSlotLevel,
+  StructuredFeature,
 } from '../types/dnd';
-import { createNewCharacterSheet } from '../constants/defaultSheet';
+import { createNewCharacterSheet, DEFAULT_BOOK_THEME } from '../constants/defaultSheet';
+import { reconcileAutoFeatures } from '../constants/srd2024Data';
 
 interface GrimoireDB extends DBSchema {
   sheets: {
@@ -43,8 +54,185 @@ export function getDatabase(): Promise<IDBPDatabase<GrimoireDB>> {
   return dbPromise;
 }
 
-const VALID_TABS: ActiveTab[] = ['profile', 'attributes-skills', 'spells', 'inventory'];
+const VALID_TABS: ActiveTab[] = ['profile', 'attributes-skills', 'features', 'spells', 'inventory'];
 const ABILITY_KEYS: AbilityName[] = ['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'];
+const VALID_FEATURE_CATEGORIES: FeatureCategory[] = [
+  'class',
+  'subclass',
+  'species',
+  'feat',
+  'combat',
+  'custom',
+];
+const VALID_ACTION_TYPES: FeatureActionType[] = ['action', 'bonus', 'reaction', 'passive'];
+const VALID_EFFECT_TYPES: FeatureEffectType[] = [
+  'heal',
+  'damage-self',
+  'temp-hp',
+  'attack',
+  'save-cd',
+  'ac-buff',
+  'pool-heal',
+  'resource',
+];
+const VALID_RECHARGE_TYPES: FeatureRechargeType[] = [
+  'none',
+  'short',
+  'long',
+  'short-one-long-all',
+];
+const VALID_DIE_SIDES = [0, 4, 6, 8, 10, 12] as const;
+
+const VALID_PAGE_TONES: PageTone[] = ['classic', 'ivory', 'sepia', 'moonlit'];
+const VALID_BALLOON_TONES: BalloonTone[] = ['parchment', 'ivory', 'amber', 'slate'];
+
+function normalizeBookTheme(rawTheme: unknown): BookThemeConfig {
+  if (!rawTheme || typeof rawTheme !== 'object') {
+    return { ...DEFAULT_BOOK_THEME };
+  }
+  const t = rawTheme as Record<string, unknown>;
+  const hexRegex = /^#[0-9a-fA-F]{6}$/;
+  return {
+    accentColor:
+      typeof t.accentColor === 'string' && hexRegex.test(t.accentColor)
+        ? t.accentColor
+        : DEFAULT_BOOK_THEME.accentColor,
+    pageTone: VALID_PAGE_TONES.includes(t.pageTone as PageTone)
+      ? (t.pageTone as PageTone)
+      : DEFAULT_BOOK_THEME.pageTone,
+    balloonTone: VALID_BALLOON_TONES.includes(t.balloonTone as BalloonTone)
+      ? (t.balloonTone as BalloonTone)
+      : DEFAULT_BOOK_THEME.balloonTone,
+  };
+}
+
+const VALID_CASTER_TYPES = ['none', 'full', 'half', 'third', 'pact'] as const;
+
+function normalizeClassEntries(rawClasses: unknown): CharacterClassEntry[] | undefined {
+  if (!Array.isArray(rawClasses) || rawClasses.length === 0) return undefined;
+  const cleaned: CharacterClassEntry[] = [];
+  for (let i = 0; i < rawClasses.length; i++) {
+    const item = rawClasses[i];
+    if (!item || typeof item !== 'object') continue;
+    const c = item as Record<string, unknown>;
+    const className = typeof c.className === 'string' ? c.className.trim() : '';
+    if (!className) continue;
+    const dieRaw = Number(c.hitDie);
+    const hitDie: 6 | 8 | 10 | 12 =
+      dieRaw === 6 || dieRaw === 8 || dieRaw === 10 || dieRaw === 12 ? dieRaw : 8;
+    const lv =
+      typeof c.level === 'number' && !isNaN(c.level)
+        ? Math.max(1, Math.min(20, Math.floor(c.level)))
+        : 1;
+    const casterType = VALID_CASTER_TYPES.includes(
+      c.casterType as (typeof VALID_CASTER_TYPES)[number]
+    )
+      ? (c.casterType as CharacterClassEntry['casterType'])
+      : undefined;
+    const spellcastingAbility =
+      c.spellcastingAbility === 'INT' ||
+      c.spellcastingAbility === 'SAB' ||
+      c.spellcastingAbility === 'CAR'
+        ? c.spellcastingAbility
+        : undefined;
+    cleaned.push({
+      id: typeof c.id === 'string' && c.id ? c.id : `cls_${i}_${Date.now()}`,
+      className,
+      subclass: typeof c.subclass === 'string' && c.subclass.trim() ? c.subclass.trim() : undefined,
+      level: lv,
+      hitDie,
+      casterType,
+      spellcastingAbility,
+    });
+  }
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+function normalizeHitDicePools(rawPools: unknown): HitDiceState[] | undefined {
+  if (!Array.isArray(rawPools) || rawPools.length === 0) return undefined;
+  const cleaned: HitDiceState[] = [];
+  for (const item of rawPools) {
+    if (!item || typeof item !== 'object') continue;
+    const p = item as Record<string, unknown>;
+    const dieRaw = Number(p.die);
+    const die: 6 | 8 | 10 | 12 =
+      dieRaw === 6 || dieRaw === 8 || dieRaw === 10 || dieRaw === 12 ? dieRaw : 8;
+    const total =
+      typeof p.total === 'number' && !isNaN(p.total) ? Math.max(0, Math.floor(p.total)) : 0;
+    const used =
+      typeof p.used === 'number' && !isNaN(p.used)
+        ? Math.max(0, Math.min(total, Math.floor(p.used)))
+        : 0;
+    if (total > 0) cleaned.push({ total, used, die });
+  }
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+function normalizeStructuredFeatures(rawFeatures: unknown): StructuredFeature[] {
+  if (!Array.isArray(rawFeatures)) return [];
+  return rawFeatures
+    .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === 'object'))
+    .map((f, idx) => {
+      const diceSidesRaw = Number(f.diceSides);
+      const diceSides = VALID_DIE_SIDES.includes(diceSidesRaw as 0 | 4 | 6 | 8 | 10 | 12)
+        ? (diceSidesRaw as 0 | 4 | 6 | 8 | 10 | 12)
+        : 0;
+      const maxUses =
+        typeof f.maxUses === 'number' && !isNaN(f.maxUses) ? Math.max(0, Math.floor(f.maxUses)) : 0;
+      const currentUses =
+        typeof f.currentUses === 'number' && !isNaN(f.currentUses)
+          ? Math.max(0, maxUses > 0 ? Math.min(maxUses, Math.floor(f.currentUses)) : Math.floor(f.currentUses))
+          : maxUses;
+      return {
+        id: typeof f.id === 'string' && f.id ? f.id : `feat_${idx}_${Date.now()}`,
+        autoKey: typeof f.autoKey === 'string' && f.autoKey ? f.autoKey : undefined,
+        userModified: typeof f.userModified === 'boolean' ? f.userModified : undefined,
+        category: VALID_FEATURE_CATEGORIES.includes(f.category as FeatureCategory)
+          ? (f.category as FeatureCategory)
+          : undefined,
+        name: typeof f.name === 'string' && f.name ? f.name : `Habilidade ${idx + 1}`,
+        source: typeof f.source === 'string' ? f.source : undefined,
+        actionType: VALID_ACTION_TYPES.includes(f.actionType as FeatureActionType)
+          ? (f.actionType as FeatureActionType)
+          : 'action',
+        effectType: VALID_EFFECT_TYPES.includes(f.effectType as FeatureEffectType)
+          ? (f.effectType as FeatureEffectType)
+          : 'resource',
+        diceCount:
+          typeof f.diceCount === 'number' && !isNaN(f.diceCount)
+            ? Math.max(0, Math.min(20, Math.floor(f.diceCount)))
+            : 0,
+        diceSides,
+        abilityMod:
+          f.abilityMod === 'none' || ABILITY_KEYS.includes(f.abilityMod as AbilityName)
+            ? (f.abilityMod as AbilityName | 'none')
+            : 'none',
+        flatBonus:
+          typeof f.flatBonus === 'number' && !isNaN(f.flatBonus) ? Math.floor(f.flatBonus) : 0,
+        addLevel: Boolean(f.addLevel),
+        addProficiency: Boolean(f.addProficiency),
+        saveTargetAbility: ABILITY_KEYS.includes(f.saveTargetAbility as AbilityName)
+          ? (f.saveTargetAbility as AbilityName)
+          : undefined,
+        saveDcBonus:
+          typeof f.saveDcBonus === 'number' && !isNaN(f.saveDcBonus)
+            ? Math.floor(f.saveDcBonus)
+            : undefined,
+        damageType: typeof f.damageType === 'string' && f.damageType.trim() ? f.damageType : undefined,
+        acBonusValue:
+          typeof f.acBonusValue === 'number' && !isNaN(f.acBonusValue)
+            ? Math.floor(f.acBonusValue)
+            : undefined,
+        acBuffActive: Boolean(f.acBuffActive),
+        maxUses,
+        currentUses,
+        recharge: VALID_RECHARGE_TYPES.includes(f.recharge as FeatureRechargeType)
+          ? (f.recharge as FeatureRechargeType)
+          : 'long',
+        description: typeof f.description === 'string' ? f.description : '',
+      };
+    });
+}
 
 /**
  * Normaliza fichas antigas ou importadas contra o esquema atual para evitar erros de runtime
@@ -139,8 +327,9 @@ export function normalizeCharacterSheet(
   });
 
   const dieSize = rawHitDice.die;
-  const validDie: 6 | 8 | 10 | 12 =
-    dieSize === 6 || dieSize === 8 || dieSize === 10 || dieSize === 12 ? dieSize : 8;
+  const hasExplicitDie =
+    dieSize === 6 || dieSize === 8 || dieSize === 10 || dieSize === 12;
+  const validDie: 6 | 8 | 10 | 12 = hasExplicitDie ? dieSize : 8;
   const hdTotal =
     typeof rawHitDice.total === 'number' && !isNaN(rawHitDice.total)
       ? Math.max(0, rawHitDice.total)
@@ -149,6 +338,10 @@ export function normalizeCharacterSheet(
     typeof rawHitDice.used === 'number' && !isNaN(rawHitDice.used)
       ? Math.max(0, Math.min(hdTotal, rawHitDice.used))
       : 0;
+  const normalizedHitDice =
+    raw.hitDice && typeof raw.hitDice === 'object' && (hdTotal > 0 || hasExplicitDie)
+      ? { total: hdTotal, used: hdUsed, die: validDie }
+      : undefined;
 
   return {
     ...base,
@@ -160,6 +353,7 @@ export function normalizeCharacterSheet(
       name: typeof rawProfile.name === 'string' ? rawProfile.name : '',
       characterClass: typeof rawProfile.characterClass === 'string' ? rawProfile.characterClass : '',
       subclass: typeof rawProfile.subclass === 'string' ? rawProfile.subclass : undefined,
+      classes: normalizeClassEntries(rawProfile.classes),
       race: typeof rawProfile.race === 'string' ? rawProfile.race : '',
       level: typeof rawProfile.level === 'number' && !isNaN(rawProfile.level) ? rawProfile.level : 0,
       xp: typeof rawProfile.xp === 'number' && !isNaN(rawProfile.xp) ? Math.max(0, rawProfile.xp) : undefined,
@@ -175,6 +369,7 @@ export function normalizeCharacterSheet(
         ? rawProfile.weaponMasteries.filter((m): m is string => typeof m === 'string')
         : undefined,
       backstory: typeof rawProfile.backstory === 'string' ? rawProfile.backstory : '',
+      notes: typeof rawProfile.notes === 'string' ? rawProfile.notes : '',
       portrait: typeof rawProfile.portrait === 'string' ? rawProfile.portrait : null,
     },
     overrideProficiencyBonus:
@@ -200,7 +395,8 @@ export function normalizeCharacterSheet(
       typeof raw.tempHpCurrent === 'number' && !isNaN(raw.tempHpCurrent)
         ? Math.max(0, raw.tempHpCurrent)
         : 0,
-    hitDice: { total: hdTotal, used: hdUsed, die: validDie },
+    hitDice: normalizedHitDice,
+    hitDicePools: normalizeHitDicePools(raw.hitDicePools),
     deathSaves: {
       successes:
         typeof rawDeathSaves.successes === 'number'
@@ -243,7 +439,7 @@ export function normalizeCharacterSheet(
       raw.spellcastingAbility === 'SAB' ||
       raw.spellcastingAbility === 'CAR'
         ? raw.spellcastingAbility
-        : 'INT',
+        : '',
     overrideSpellSaveDc:
       typeof raw.overrideSpellSaveDc === 'number' && !isNaN(raw.overrideSpellSaveDc)
         ? raw.overrideSpellSaveDc
@@ -268,6 +464,14 @@ export function normalizeCharacterSheet(
       pp: typeof rawCurrencies.pp === 'number' && !isNaN(rawCurrencies.pp) ? Math.max(0, rawCurrencies.pp) : 0,
       pc: typeof rawCurrencies.pc === 'number' && !isNaN(rawCurrencies.pc) ? Math.max(0, rawCurrencies.pc) : 0,
     },
+    conditions: Array.isArray(raw.conditions)
+      ? raw.conditions.filter((c): c is string => typeof c === 'string')
+      : [],
+    features: normalizeStructuredFeatures(raw.features),
+    dismissedAutoFeatureIds: Array.isArray(raw.dismissedAutoFeatureIds)
+      ? raw.dismissedAutoFeatureIds.filter((id): id is string => typeof id === 'string')
+      : undefined,
+    bookTheme: normalizeBookTheme(raw.bookTheme),
   };
 }
 
@@ -292,9 +496,11 @@ export async function initStorage(): Promise<{
       await db.delete('sheets', raw.id);
       continue;
     }
-    const normalized = normalizeCharacterSheet(raw as unknown as Record<string, unknown>, {
-      preserveId: true,
-    });
+    const normalized = reconcileAutoFeatures(
+      normalizeCharacterSheet(raw as unknown as Record<string, unknown>, {
+        preserveId: true,
+      })
+    );
     if (
       normalized.abilities.FOR.value === 0 &&
       normalized.hpMax === 0 &&
@@ -310,7 +516,7 @@ export async function initStorage(): Promise<{
     const blankSheet = createNewCharacterSheet('');
     await db.put('sheets', blankSheet);
     activeSheetId = blankSheet.id;
-    const initialTab: ActiveTab = savedTab || 'attributes-skills';
+    const initialTab: ActiveTab = savedTab || 'profile';
     await db.put('meta', { activeSheetId, theme, activeTab: initialTab }, 'global_meta');
     return {
       sheets: [blankSheet],
@@ -324,7 +530,7 @@ export async function initStorage(): Promise<{
     activeSheetId = allSheets[0].id;
     await db.put(
       'meta',
-      { activeSheetId, theme, activeTab: savedTab || 'attributes-skills' },
+      { activeSheetId, theme, activeTab: savedTab || 'profile' },
       'global_meta'
     );
   }
@@ -335,7 +541,7 @@ export async function initStorage(): Promise<{
     sheets: allSheets,
     activeSheetId,
     theme,
-    activeTab: savedTab || 'attributes-skills',
+    activeTab: savedTab || 'profile',
   };
 }
 
@@ -356,6 +562,17 @@ export async function deleteSheetFromDB(id: string): Promise<void> {
 export async function saveMetaToDB(meta: MetaStore): Promise<void> {
   const db = await getDatabase();
   await db.put('meta', meta, 'global_meta');
+}
+
+export async function clearAllLocalData(): Promise<void> {
+  const db = await getDatabase();
+  await Promise.all([db.clear('sheets'), db.clear('meta')]);
+  try {
+    window.localStorage?.clear();
+    window.sessionStorage?.clear();
+  } catch {
+    // Ignora caso o navegador bloqueie acesso ao storage secundário
+  }
 }
 
 export function validateImportedSheet(data: unknown): CharacterSheet {

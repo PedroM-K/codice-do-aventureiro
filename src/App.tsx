@@ -1,21 +1,32 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { MotionConfig } from 'framer-motion';
 import type { ActiveTab } from './types/dnd';
+import { DEFAULT_BOOK_THEME } from './constants/defaultSheet';
 import { useGrimoire } from './hooks/useGrimoire';
 import { GrimoireFrame } from './components/layout/GrimoireFrame';
 import { GrimoireTurnEngine, type TurningState } from './components/layout/GrimoireTurnEngine';
 import type { GrimoireBookActions } from './components/common/GrimoireColophonControls';
 import { GrimoireNoticeToast } from './components/common/GrimoireNoticeToast';
+import { BaroqueCornerSvgDefs } from './components/common/GrimoireIcons';
 import { ProfileTab } from './components/tabs/ProfileTab';
 import { AttributesAndSkillsTab } from './components/tabs/AttributesAndSkillsTab';
+import { FeaturesAndActionsTab } from './components/tabs/FeaturesAndActionsTab';
 import { SpellsTab } from './components/tabs/SpellsTab';
 import { InventoryTab } from './components/tabs/InventoryTab';
-import { SheetManagerDrawer } from './components/sheets/SheetManagerDrawer';
+import { SheetManagerDrawer, type DrawerTabId } from './components/sheets/SheetManagerDrawer';
 import { SkillDiceRollerModal } from './components/dice/SkillDiceRollerModal';
 import { QuickBuilderModal } from './components/builder/QuickBuilderModal';
+import { LegalInfoModal, type LegalTabId } from './components/legal/LegalInfoModal';
 import { PrintableSheet } from './components/print/PrintableSheet';
 
-const TAB_ORDER: ActiveTab[] = ['profile', 'attributes-skills', 'spells', 'inventory'];
+const TAB_ORDER: ActiveTab[] = [
+  'profile',
+  'attributes-skills',
+  'features',
+  'spells',
+  'inventory',
+];
 
 export const App: React.FC = () => {
   const {
@@ -40,6 +51,7 @@ export const App: React.FC = () => {
     updateActiveSheet,
     createSheet,
     resetActiveSheet,
+    eraseAllLocalData,
     switchSheet,
     duplicateSheet,
     deleteSheet,
@@ -50,6 +62,7 @@ export const App: React.FC = () => {
     rollSavingThrow,
     rollInitiative,
     rollGenericDie,
+    openCustomRollResult,
     rerollCurrent,
   } = useGrimoire();
 
@@ -59,6 +72,45 @@ export const App: React.FC = () => {
   const [openingKey, setOpeningKey] = useState(0);
   const [coverState, setCoverState] = useState<'closed' | 'opening' | 'open'>('closed');
   const [isQuickBuilderOpen, setIsQuickBuilderOpen] = useState(false);
+  const [selectedFeatureId, setSelectedFeatureId] = useState<string | null>(null);
+  const [isLegalModalOpen, setIsLegalModalOpen] = useState(false);
+  const [legalInitialTab, setLegalInitialTab] = useState<LegalTabId>('license');
+  const [drawerInitialTab, setDrawerInitialTab] = useState<DrawerTabId>('sheets');
+  const [isPrintMounted, setIsPrintMounted] = useState(false);
+  const [mobileSubPage, setMobileSubPage] = useState<'left' | 'right'>('left');
+
+  useEffect(() => {
+    const onBeforePrint = () => {
+      flushSync(() => setIsPrintMounted(true));
+    };
+    const onAfterPrint = () => {
+      setIsPrintMounted(false);
+    };
+    window.addEventListener('beforeprint', onBeforePrint);
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      window.removeEventListener('afterprint', onAfterPrint);
+    };
+  }, []);
+
+  const handlePrintSheet = useCallback(() => {
+    flushSync(() => setIsPrintMounted(true));
+    window.print();
+  }, []);
+
+  const openDrawer = useCallback(
+    (tab: DrawerTabId) => {
+      setDrawerInitialTab(tab);
+      setIsSheetDrawerOpen(true);
+    },
+    [setIsSheetDrawerOpen]
+  );
+
+  const openLegalModal = useCallback((tab: LegalTabId = 'license') => {
+    setLegalInitialTab(tab);
+    setIsLegalModalOpen(true);
+  }, []);
 
   const turningStateRef = useRef<TurningState | null>(null);
   const setActiveTabRef = useRef(setActiveTab);
@@ -73,6 +125,7 @@ export const App: React.FC = () => {
 
   const handleOpenCover = useCallback(() => {
     setActiveTabRef.current('profile');
+    setMobileSubPage('left');
     setOpeningKey((k) => k + 1);
     setCoverState('opening');
   }, []);
@@ -96,70 +149,78 @@ export const App: React.FC = () => {
     setTurningState(null);
   }, []);
 
-  const handleTabChange = (newTab: ActiveTab) => {
-    if (coverState !== 'open') {
-      setCoverState('open');
-    }
+  const handleTabChange = useCallback(
+    (newTab: ActiveTab) => {
+      if (coverState !== 'open') {
+        setCoverState('open');
+      }
 
-    const currentOrigin = turningState ? turningState.toTab : activeTab;
-    if (newTab === currentOrigin) return;
+      const currentTurn = turningStateRef.current;
+      const currentOrigin = currentTurn ? currentTurn.toTab : activeTab;
+      if (newTab === currentOrigin) return;
 
-    const fromIndex = TAB_ORDER.indexOf(currentOrigin);
-    const toIndex = TAB_ORDER.indexOf(newTab);
-    const direction = toIndex >= fromIndex ? 1 : -1;
-    const nextSeq = turnSeq + 1;
+      const fromIndex = TAB_ORDER.indexOf(currentOrigin);
+      const toIndex = TAB_ORDER.indexOf(newTab);
+      const direction = toIndex >= fromIndex ? 1 : -1;
+      const nextSeq = turnSeq + 1;
 
-    setTurnSeq(nextSeq);
-    setLastTurnDirection(direction);
+      setTurnSeq(nextSeq);
+      setLastTurnDirection(direction);
 
-    // No mobile (< 1024px) não há folha dupla 3D: aplica troca imediata mantendo animação suave de fólio
-    if (typeof window !== 'undefined' && !window.matchMedia('(min-width: 1024px)').matches) {
-      turningStateRef.current = null;
-      setTurningState(null);
-      setActiveTab(newTab);
-      return;
-    }
+      // No mobile (< 1024px) não há folha dupla 3D: aplica troca imediata mantendo animação suave de fólio
+      if (typeof window !== 'undefined' && !window.matchMedia('(min-width: 1024px)').matches) {
+        turningStateRef.current = null;
+        setTurningState(null);
+        setMobileSubPage('left');
+        setActiveTab(newTab);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
 
-    if (turningState) {
-      setActiveTab(turningState.toTab);
-    }
+      if (currentTurn) {
+        setActiveTab(currentTurn.toTab);
+      }
 
-    const nextTurn: TurningState = {
-      fromTab: currentOrigin,
-      toTab: newTab,
-      direction,
-      id: nextSeq,
-    };
-    turningStateRef.current = nextTurn;
-    setTurningState(nextTurn);
-  };
+      const nextTurn: TurningState = {
+        fromTab: currentOrigin,
+        toTab: newTab,
+        direction,
+        id: nextSeq,
+      };
+      turningStateRef.current = nextTurn;
+      setTurningState(nextTurn);
+    },
+    [activeTab, coverState, setActiveTab, turnSeq]
+  );
+
+  const bookActions: GrimoireBookActions = useMemo(
+    () => ({
+      syncStatus,
+      sheetCount: sheets.length,
+      onOpenSheetDrawer: () => openDrawer('sheets'),
+      onOpenColors: () => openDrawer('appearance'),
+      onOpenLegal: () => openLegalModal('license'),
+      onExportJson: () => {
+        void exportActiveSheet();
+      },
+      onImportJson: async (json) => {
+        await importSheetFromJson(json);
+      },
+    }),
+    [syncStatus, sheets.length, openDrawer, openLegalModal, exportActiveSheet, importSheetFromJson]
+  );
 
   if (!isLoaded || !activeSheet) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-[#0b0806]">
-        <div className="text-center space-y-2">
-          <p className="font-serif italic text-2xl font-bold tracking-wider text-[#e8ddc9]">
-            Abrindo o Grimório...
-          </p>
-          <span className="font-mono text-xs uppercase tracking-widest text-[#8f7e6a]">
-            Carregando pergaminhos locais
-          </span>
-        </div>
+        <p className="font-serif italic text-xl tracking-wider text-[#e8ddc9]">
+          Carregando...
+        </p>
       </div>
     );
   }
 
-  const bookActions: GrimoireBookActions = {
-    syncStatus,
-    sheetCount: sheets.length,
-    onOpenSheetDrawer: () => setIsSheetDrawerOpen(true),
-    onExportJson: () => {
-      void exportActiveSheet();
-    },
-    onImportJson: async (json) => {
-      await importSheetFromJson(json);
-    },
-  };
+  const bookTheme = activeSheet.bookTheme || DEFAULT_BOOK_THEME;
 
   const renderPage = (tab: ActiveTab, page: 'left' | 'right' | 'both') => {
     switch (tab) {
@@ -187,6 +248,20 @@ export const App: React.FC = () => {
             onRollInitiative={rollInitiative}
           />
         );
+      case 'features':
+        return (
+          <FeaturesAndActionsTab
+            sheet={activeSheet}
+            page={page}
+            selectedFeatureId={selectedFeatureId}
+            onSelectFeature={setSelectedFeatureId}
+            onEditFeatureMobile={() => setMobileSubPage('right')}
+            bookActions={bookActions}
+            onUpdate={updateActiveSheet}
+            onNotify={showNotice}
+            onShowRollResult={openCustomRollResult}
+          />
+        );
       case 'spells':
         return (
           <SpellsTab
@@ -195,6 +270,7 @@ export const App: React.FC = () => {
             bookActions={bookActions}
             onUpdate={updateActiveSheet}
             onNotify={showNotice}
+            onShowRollResult={openCustomRollResult}
           />
         );
       case 'inventory':
@@ -209,27 +285,56 @@ export const App: React.FC = () => {
     }
   };
 
+  const accentColor = bookTheme.accentColor || DEFAULT_BOOK_THEME.accentColor;
+
+  const rootStyle = {
+    '--ink-accent': accentColor,
+    '--ink-accent-soft': `color-mix(in srgb, ${accentColor} 14%, transparent)`,
+    '--ink-border': `color-mix(in srgb, ${accentColor} 72%, #1e140c)`,
+    '--ink-border-soft': `color-mix(in srgb, ${accentColor} 44%, rgba(58, 40, 25, 0.44))`,
+    '--balloon-border': `color-mix(in srgb, ${accentColor} 44%, rgba(58, 40, 25, 0.44))`,
+  } as React.CSSProperties;
+
+  const characterSubtitle = [
+    activeSheet.profile.level > 0 ? `Nv ${activeSheet.profile.level}` : '',
+    activeSheet.profile.characterClass,
+    activeSheet.profile.race,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-[#0b0806] text-[#1e160f] relative selection:bg-[#7a1818]/20">
+      <div
+        style={rootStyle}
+        className="min-h-screen bg-[#0b0806] text-[#1e160f] relative selection:bg-[#7a1818]/20"
+      >
+      <BaroqueCornerSvgDefs />
       <div className="no-print">
         <GrimoireFrame
           activeTab={turningState ? turningState.toTab : activeTab}
           theme={theme}
+          pageTone="classic"
           turnSeq={turnSeq}
           turnDirection={lastTurnDirection}
           openingKey={openingKey}
           coverState={coverState}
           characterName={activeSheet.profile.name}
+          characterSubtitle={characterSubtitle}
+          bookActions={bookActions}
           onOpenCover={handleOpenCover}
+          onReturnToCover={handleReturnToCover}
           onCompleteOpening={handleCompleteOpening}
           onTabChange={handleTabChange}
+          onOpenLegal={openLegalModal}
         >
           <GrimoireTurnEngine
             activeTab={activeTab}
             sheet={activeSheet}
             turningState={turningState}
             lastDirection={lastTurnDirection}
+            mobileSubPage={mobileSubPage}
+            onMobileSubPageChange={setMobileSubPage}
             onTurnComplete={handleTurnComplete}
             renderPage={renderPage}
           />
@@ -239,9 +344,11 @@ export const App: React.FC = () => {
       {/* Gaveta do Gerenciador de Múltiplas Fichas & Ações do Tomo */}
       <SheetManagerDrawer
         isOpen={isSheetDrawerOpen}
+        initialTab={drawerInitialTab}
         sheets={sheets}
         activeSheetId={activeSheetId}
         theme={theme}
+        bookTheme={bookTheme}
         syncStatus={syncStatus}
         onClose={() => setIsSheetDrawerOpen(false)}
         onSwitchSheet={switchSheet}
@@ -255,9 +362,16 @@ export const App: React.FC = () => {
         onImportJson={async (json) => {
           await importSheetFromJson(json);
         }}
-        onPrint={() => window.print()}
+        onPrint={handlePrintSheet}
         onToggleTheme={setTheme}
+        onUpdateBookTheme={(nextBookTheme) => {
+          updateActiveSheet((prev) => ({
+            ...prev,
+            bookTheme: nextBookTheme,
+          }));
+        }}
         onReplayOpening={handleReturnToCover}
+        onOpenLegal={openLegalModal}
       />
 
       {/* Modal de Rolagem de Perícias, Atributos, Salvaguardas e Dados */}
@@ -277,7 +391,7 @@ export const App: React.FC = () => {
         onRollDie={rollGenericDie}
       />
 
-      {/* Modal de Assistente de Criação e Evolução D&D 5.5e */}
+      {/* Modal de Assistente de Criação e Evolução (SRD 5.2) */}
       {isQuickBuilderOpen && (
         <QuickBuilderModal
           key={`${activeSheet.id}-builder`}
@@ -291,11 +405,22 @@ export const App: React.FC = () => {
         />
       )}
 
+      {/* Modal de Licença (MIT / SRD 5.2 CC-BY-4.0), Privacidade (LGPD) e Termos de Uso */}
+      <LegalInfoModal
+        isOpen={isLegalModalOpen}
+        initialTab={legalInitialTab}
+        onClose={() => setIsLegalModalOpen(false)}
+        onExportJson={() => {
+          void exportActiveSheet();
+        }}
+        onEraseAllLocalData={eraseAllLocalData}
+      />
+
       {/* Aviso discreto em estilo pergaminho */}
       <GrimoireNoticeToast notice={notice} onDismiss={dismissNotice} />
 
-      {/* Visão de Impressão A4 (@media print) */}
-      <PrintableSheet sheet={activeSheet} />
+      {/* Visão de Impressão A4 (@media print) — montada sob demanda para não re-renderizar a cada clique */}
+      {isPrintMounted && <PrintableSheet sheet={activeSheet} />}
       </div>
     </MotionConfig>
   );

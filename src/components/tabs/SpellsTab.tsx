@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Plus, Trash2, ChevronDown, Moon, Sun, Search } from 'lucide-react';
-import type { AbilityName, CharacterSheet, Spell } from '../../types/dnd';
+import { Plus, Trash2, ChevronDown, Moon, Sun, Search, Sparkles } from 'lucide-react';
+import type { AbilityName, CharacterSheet, RollResult, Spell } from '../../types/dnd';
 import {
+  buildMulticlassSpellSlots,
   buildSpellSlotsForClassAndLevel,
   calcProficiencyBonus,
   calcSpellAttackMod,
@@ -12,7 +13,8 @@ import {
   formatModifier,
   getPreparedSpellsCap,
 } from '../../utils/dndRules';
-import { findSrdClassByName, SRD_QUICK_SPELLS } from '../../constants/srd2024Data';
+import { findSrdClassByName, isThirdCasterSubclass, SRD_QUICK_SPELLS } from '../../constants/srd2024Data';
+import { FolioBalloon, FolioHeader } from '../common/ManuscriptControls';
 import { BaroqueCorner, RightPageBaroqueFrame } from '../common/GrimoireIcons';
 import { InkNumberInput } from '../common/InkNumberInput';
 import {
@@ -26,6 +28,7 @@ interface SpellsTabProps {
   bookActions?: GrimoireBookActions;
   onUpdate: (updater: (prev: CharacterSheet) => CharacterSheet) => void;
   onNotify?: (text: string, type?: 'error' | 'info') => void;
+  onShowRollResult?: (roll: RollResult) => void;
 }
 
 const SPELL_SCHOOLS = [
@@ -60,6 +63,7 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
   bookActions,
   onUpdate,
   onNotify,
+  onShowRollResult,
 }) => {
   const [selectedFilter, setSelectedFilter] = useState<number>(-1);
   const [searchQuery, setSearchQuery] = useState('');
@@ -67,6 +71,7 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
   const [expandedSpellIds, setExpandedSpellIds] = useState<Record<string, boolean>>({});
   const [isLongResting, setIsLongResting] = useState(false);
   const [isShortResting, setIsShortResting] = useState(false);
+  const [restShining, setRestShining] = useState(false);
 
   const profBonus = calcProficiencyBonus(sheet.profile.level, sheet.overrideProficiencyBonus);
   const spellDC = calcSpellSaveDC(
@@ -82,6 +87,11 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
     sheet.overrideSpellAttackMod
   );
 
+  const hasSpellCalc =
+    Boolean(sheet.spellcastingAbility) &&
+    ((sheet.abilities[sheet.spellcastingAbility as AbilityName]?.value ?? 0) > 0 ||
+      sheet.abilities[sheet.spellcastingAbility as AbilityName]?.overrideModifier !== undefined ||
+      profBonus > 0);
   const toggleExpand = (id: string) => {
     setExpandedSpellIds((prev) => ({
       ...prev,
@@ -139,6 +149,8 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
 
   const handleShortRest = (spendHitDie = false) => {
     setIsShortResting(true);
+    setRestShining(true);
+    setTimeout(() => setRestShining(false), 1000);
     setTimeout(() => {
       const { updatedSheet, healedFromHitDie, spentDieRoll } = executeShortRest(sheet, { spendHitDie });
       onUpdate(() => updatedSheet);
@@ -165,19 +177,34 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
   };
 
   const srdClass = findSrdClassByName(sheet.profile.characterClass);
-  const preparedCap = getPreparedSpellsCap(sheet.profile.characterClass, sheet.profile.level || 1);
+  const hasMulticlass = Boolean(sheet.profile.classes && sheet.profile.classes.length > 1);
+  const canCastSpells =
+    (hasMulticlass && Boolean(buildMulticlassSpellSlots(sheet.profile.classes || []))) ||
+    Boolean(srdClass && srdClass.casterType !== 'none') ||
+    isThirdCasterSubclass(sheet.profile.characterClass, sheet.profile.subclass);
+  const preparedCap = getPreparedSpellsCap(
+    sheet.profile.characterClass,
+    sheet.profile.level || 1,
+    sheet.profile.subclass
+  );
   const currentPreparedCount = sheet.spells.filter((s) => s.level > 0 && s.prepared).length;
 
   const handleSyncClassSlots = () => {
     const lvl = Math.max(1, sheet.profile.level || 1);
-    const nextSlots = buildSpellSlotsForClassAndLevel(sheet.profile.characterClass, lvl);
+    const nextSlots = hasMulticlass
+      ? buildMulticlassSpellSlots(sheet.profile.classes || [])
+      : buildSpellSlotsForClassAndLevel(
+          sheet.profile.characterClass,
+          lvl,
+          sheet.profile.subclass
+        );
     if (!nextSlots) return;
     onUpdate((prev) => ({
       ...prev,
       spellcastingAbility: srdClass?.spellcastingAbility || prev.spellcastingAbility,
       spellSlots: nextSlots,
     }));
-    onNotify?.(`Espaços de ${sheet.profile.characterClass} (Nível ${lvl}) preenchidos pelas regras 2024!`);
+    onNotify?.(`Espaços de ${sheet.profile.characterClass} (Nível ${lvl}) preenchidos!`);
   };
 
   const handleAddQuickSpell = (spellName: string) => {
@@ -252,31 +279,34 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
   const hitDice = sheet.hitDice || { total: sheet.profile.level || 0, used: 0, die: 8 };
   const availableHitDice = Math.max(0, hitDice.total - hitDice.used);
 
-  const leftPage = (
+  const leftPage = page === 'right' ? null : (
     <div className="relative h-full w-full px-3 sm:px-6 lg:pl-9 lg:pr-8 py-2 sm:py-3 flex flex-col justify-between bg-transparent">
       <BaroqueCorner
         position="bottom-left"
-        className="hidden lg:block absolute bottom-1.5 left-5 text-[#241a11]/90 ink-multiply"
+        className="hidden lg:block absolute bottom-1.5 left-5 text-[var(--ink-border)] transition-colors duration-200"
         size={68}
       />
 
-      <div className="relative z-10 flex-1 flex flex-col justify-start space-y-4 ink-multiply">
-        <div className="text-center pt-1 pb-1 border-b border-[#3a2819]/40">
-          <h2 className="font-calligraphy text-2xl sm:text-[26px] font-semibold tracking-wide text-[#181009] leading-none">
-            Conjuração & Círculos
-          </h2>
-        </div>
+      <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-start space-y-3 ink-multiply">
+        <FolioHeader title="Conjuração" />
 
-        {/* Status de Conjuração & Proficiência em Tinta Direta sobre o Papel */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+        {/* Status de Conjuração em Balão */}
+        <FolioBalloon cornerSize={22} delay={0.04} className="py-2 px-3 sm:px-4">
+          <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5 text-center">
           <div className="border-b border-[#3a2819]/45 pb-1">
             <span className="block font-serif italic text-[11px] text-[#5c462e]">Atributo</span>
             <select
-              value={sheet.spellcastingAbility}
-              onChange={(e) => onUpdate((p) => ({ ...p, spellcastingAbility: e.target.value as AbilityName }))}
-              className="bg-transparent font-ink-num text-lg font-bold text-[#452466] focus:outline-none cursor-pointer"
+              value={sheet.spellcastingAbility || ''}
+              onChange={(e) =>
+                onUpdate((p) => ({
+                  ...p,
+                  spellcastingAbility: (e.target.value || '') as AbilityName | '',
+                }))
+              }
+              className="folio-select font-ink-num text-base font-bold text-[#452466] px-2 cursor-pointer"
               title="Atributo de Conjuração"
             >
+              <option value="">—</option>
               <option value="INT">INT</option>
               <option value="SAB">SAB</option>
               <option value="CAR">CAR</option>
@@ -289,12 +319,14 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
             </span>
             <InkNumberInput
               allowEmpty
-              placeholder={String(spellDC.dc)}
+              placeholder={spellDC.dc > 0 ? String(spellDC.dc) : '—'}
               value={sheet.overrideSpellSaveDc}
               onCommit={(val) => onUpdate((p) => ({ ...p, overrideSpellSaveDc: val }))}
               aria-label="Sobrescrever CD Mágica"
-              className="w-12 bg-transparent border-b border-transparent hover:border-[#452466]/50 focus:border-[#7a1818] text-center font-ink-num text-2xl font-bold text-[#452466] placeholder:text-[#181009] focus:outline-none"
-              title={`Calculado: ${spellDC.dc} (digite para ajuste manual)`}
+              className={`w-12 bg-transparent border-b border-transparent hover:border-[#452466]/50 focus:border-[#7a1818] text-center font-ink-num text-2xl font-bold text-[#452466] focus:outline-none ${
+                spellDC.dc > 0 ? 'placeholder:text-[#181009]' : 'placeholder:text-[#75624e]/55'
+              }`}
+              title={spellDC.dc > 0 ? `Calculado: ${spellDC.dc} (digite para ajuste manual)` : 'Digite para definir CD manual'}
             />
           </div>
 
@@ -304,12 +336,14 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
             </span>
             <InkNumberInput
               allowEmpty
-              placeholder={formatModifier(spellAtk.mod)}
+              placeholder={hasSpellCalc ? formatModifier(spellAtk.mod) : '—'}
               value={sheet.overrideSpellAttackMod}
               onCommit={(val) => onUpdate((p) => ({ ...p, overrideSpellAttackMod: val }))}
               aria-label="Sobrescrever bônus de ataque mágico"
-              className="w-12 bg-transparent border-b border-transparent hover:border-[#7a1818]/50 focus:border-[#7a1818] text-center font-ink-num text-2xl font-bold text-[#7a1818] placeholder:text-[#181009] focus:outline-none"
-              title={`Calculado: ${formatModifier(spellAtk.mod)} (digite para ajuste manual)`}
+              className={`w-12 bg-transparent border-b border-transparent hover:border-[var(--ink-accent)]/50 focus:border-[var(--ink-accent)] text-center font-ink-num text-2xl font-bold text-[var(--ink-accent)] focus:outline-none ${
+                hasSpellCalc ? 'placeholder:text-[#181009]' : 'placeholder:text-[#75624e]/55'
+              }`}
+              title={hasSpellCalc ? `Calculado: ${formatModifier(spellAtk.mod)} (digite para ajuste manual)` : 'Digite para definir ataque mágico manual'}
             />
           </div>
 
@@ -319,23 +353,27 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
             </span>
             <InkNumberInput
               allowEmpty
-              placeholder={formatModifier(profBonus)}
+              placeholder={profBonus > 0 ? formatModifier(profBonus) : '—'}
               value={sheet.overrideProficiencyBonus}
               onCommit={(val) => onUpdate((p) => ({ ...p, overrideProficiencyBonus: val }))}
               aria-label="Sobrescrever bônus de proficiência"
-              className="w-12 bg-transparent border-b border-transparent hover:border-[#7a1818]/50 focus:border-[#7a1818] text-center font-ink-num text-2xl font-bold text-[#7a1818] placeholder:text-[#7a1818] focus:outline-none"
-              title={`Calculado pelo Nível: ${formatModifier(profBonus)} (digite para ajuste manual)`}
+              className={`w-12 bg-transparent border-b border-transparent hover:border-[var(--ink-accent)]/50 focus:border-[var(--ink-accent)] text-center font-ink-num text-2xl font-bold text-[var(--ink-accent)] focus:outline-none ${
+                profBonus > 0 ? 'placeholder:text-[var(--ink-accent)]' : 'placeholder:text-[#75624e]/55'
+              }`}
+              title={profBonus > 0 ? `Calculado pelo Nível: ${formatModifier(profBonus)} (digite para ajuste manual)` : 'Digite para definir proficiência manual'}
             />
           </div>
-        </div>
+          </div>
+        </FolioBalloon>
 
         {/* Selos de Descanso Curto & Longo */}
-        <div className="flex flex-wrap items-center justify-center gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
           <button
             type="button"
             onClick={() => handleShortRest(false)}
             disabled={isShortResting}
-            className="flex items-center gap-1.5 border-t border-b border-[#8c5e14]/55 px-3 py-1 font-serif italic text-xs font-bold text-[#6e460d] hover:text-[#7a1818] hover:border-[#7a1818] active:translate-y-[1px] cursor-pointer transition-all"
+            className="flex items-center gap-1.5 border border-[var(--ink-border-soft)] bg-[#f4e6c8]/45 px-3 py-1 font-serif italic text-xs font-bold text-[#6e460d] hover:text-[var(--ink-accent)] hover:border-[var(--ink-accent)] active:translate-y-[1px] cursor-pointer transition-colors"
+            style={{ boxShadow: 'inset 0 0 0 2px rgba(244, 230, 200, 0.55), inset 0 0 0 3px var(--ink-border-soft)' }}
             title="Recupera espaços marcados como Curto (ex: Pacto de Bruxo)"
           >
             <Sun className={`h-3.5 w-3.5 transition-transform duration-500 ease-out ${isShortResting ? 'rotate-90 scale-115' : ''}`} />
@@ -358,7 +396,8 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
             type="button"
             onClick={handleLongRest}
             disabled={isLongResting}
-            className="flex items-center gap-1.5 border-t border-b border-[#452466]/60 px-3 py-1 font-serif italic text-xs font-bold text-[#452466] hover:text-[#7a1818] hover:border-[#7a1818] active:translate-y-[1px] cursor-pointer transition-all"
+            className="flex items-center gap-1.5 border border-[var(--ink-border-soft)] bg-[#f4e6c8]/45 px-3 py-1 font-serif italic text-xs font-bold text-[#452466] hover:text-[var(--ink-accent)] hover:border-[var(--ink-accent)] active:translate-y-[1px] cursor-pointer transition-colors"
+            style={{ boxShadow: 'inset 0 0 0 2px rgba(244, 230, 200, 0.55), inset 0 0 0 3px var(--ink-border-soft)' }}
             title="Restaura PV para o Máximo, todos os espaços de magia, testes de morte e metade dos Dados de Vida"
           >
             <Moon className={`h-3.5 w-3.5 transition-transform duration-500 ease-out ${isLongResting ? '-rotate-15 scale-115' : ''}`} />
@@ -366,33 +405,38 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
           </button>
         </div>
 
-        {/* Espaços de Magia (1º ao 9º Círculo) em Matriz Manuscrita */}
-        <div className="space-y-2 pb-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#3a2819]/35 pb-0.5">
-            <span className="font-serif italic font-semibold text-sm text-[#181009]">
+        {/* Espaços de Magia (1º ao 9º Círculo) em Balão Ornamentado */}
+        <FolioBalloon cornerSize={24} insetPx={3} delay={0.08} className="py-2.5 px-4">
+          <div className="space-y-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--ink-border-soft)] pb-1">
+            <span className="font-serif italic font-bold text-sm text-[var(--ink-accent)]">
               Espaços de Magia
             </span>
             <div className="flex items-center gap-2">
-              {srdClass && srdClass.casterType !== 'none' && (
+              {canCastSpells && (hasMulticlass || srdClass) && (
                 <button
                   type="button"
                   onClick={handleSyncClassSlots}
-                  className="font-serif italic text-[10.5px] font-bold text-[#452466] underline hover:text-[#7a1818] cursor-pointer"
-                  title={`Preenche espaços de ${srdClass.name} no Nível ${Math.max(1, sheet.profile.level || 1)}`}
+                  className="font-serif italic text-[10.5px] font-bold text-[var(--ink-accent)] underline hover:opacity-80 cursor-pointer"
+                  title={`Preenche espaços de ${sheet.profile.characterClass || srdClass?.name} no Nível ${Math.max(1, sheet.profile.level || 1)}`}
                 >
-                  Auto-preencher ({srdClass.name})
+                  Auto-preencher ({hasMulticlass ? 'Multiclasse' : srdClass?.name})
                 </button>
               )}
-              <span className="font-serif italic text-[10px] text-[#6e5843]">
-                Clique para usar
-              </span>
             </div>
           </div>
 
           {sheet.concentratingOn && (
-            <div className="flex items-center justify-between gap-2 rounded-sm border border-[#452466]/35 bg-[#452466]/[0.08] px-2.5 py-1 text-[11px] font-serif">
-              <span className="text-[#452466] font-semibold truncate">
-                ✦ Concentrando: <strong>{sheet.concentratingOn}</strong>
+            <motion.div
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="flex items-center justify-between gap-2 rounded-sm border border-[#452466]/45 bg-[#452466]/[0.09] px-2.5 py-1 text-[11px] font-serif"
+            >
+              <span className="flex items-center gap-1.5 text-[#452466] font-semibold truncate">
+                <span className="inline-block animate-arcane-orbit text-xs" aria-hidden="true">✦</span>
+                <span>
+                  Concentrando: <strong>{sheet.concentratingOn}</strong>
+                </span>
               </span>
               <button
                 type="button"
@@ -401,10 +445,10 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
               >
                 Encerrar
               </button>
-            </div>
+            </motion.div>
           )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2.5">
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((circle) => {
               const slot = sheet.spellSlots[circle] || { circle, total: 0, used: 0 };
               const total = slot.total || 0;
@@ -414,27 +458,33 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
               return (
                 <div
                   key={circle}
-                  className="border-b border-[#3a2819]/35 pb-1.5 flex flex-col items-center"
+                  className={`border border-[var(--ink-border-soft)]/70 bg-[#f6ecd4]/28 px-1.5 py-1.5 flex flex-col items-center transition-opacity ${
+                    restShining && total > 0 ? 'animate-rest-shimmer ' : ''
+                  }${total > 0 && available === 0 ? 'opacity-50' : ''}`}
                 >
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="font-serif italic text-xs font-bold text-[#181009]">
+                  <div className="flex items-baseline gap-1">
+                    <span className="font-serif italic text-[11.5px] font-bold text-[#181009]">
                       {circle}º Círculo
                     </span>
-                    <span className="font-ink-num text-[10px] text-[#5c462e]">
-                      ({available}/{total})
-                    </span>
+                    {total > 0 && (
+                      <span className="font-ink-num text-[10px] text-[#5c462e]">
+                        ({available}/{total})
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1 text-[10px] font-serif text-[#5c462e]">
                     <span>Máx:</span>
                     <InkNumberInput
+                      allowEmpty
                       min={0}
                       max={8}
                       fallbackValue={0}
-                      value={total}
+                      placeholder="—"
+                      value={total > 0 ? total : undefined}
                       onCommit={(val) => handleSetSlotTotal(circle, val ?? 0)}
                       aria-label={`Espaços máximos do ${circle}º círculo`}
-                      className="w-6 bg-transparent border-b border-[#3a2819]/40 hover:border-[#3a2819]/80 text-center font-ink-num text-[11px] font-bold text-[#181009] focus:outline-none focus:border-[#452466]"
+                      className="w-6 bg-transparent border-b border-[var(--ink-border-soft)] hover:border-[var(--ink-accent)] text-center font-ink-num text-[11px] font-bold text-[#181009] placeholder:text-[#75624e]/55 focus:outline-none focus:border-[var(--ink-accent)]"
                     />
                     <button
                       type="button"
@@ -457,10 +507,10 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
                             key={idx}
                             type="button"
                             onClick={() => handleToggleSlot(circle, idx)}
-                            className={`h-3 w-3 rounded-full border border-[#241a11] cursor-pointer transition-all hover:scale-115 active:scale-90 ${
+                            className={`h-3 w-3 rounded-full border border-[var(--ink-border)] cursor-pointer transition-all hover:scale-115 active:scale-90 ${
                               isSpent
                                 ? 'bg-transparent opacity-45'
-                                : 'bg-[#452466]'
+                                : 'bg-[var(--ink-accent)]'
                             }`}
                             title={isSpent ? `Espaço ${idx + 1} gasto` : `Espaço ${idx + 1} disponível`}
                           />
@@ -472,20 +522,21 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
               );
             })}
           </div>
-        </div>
+          </div>
+        </FolioBalloon>
 
-        <GrimoireColophonControls actions={bookActions} className="mt-auto pt-2 pb-1 lg:ml-[72px] w-full max-w-[244px]" />
+        <GrimoireColophonControls actions={bookActions} className="mt-auto pt-2 pb-1 lg:ml-[54px] w-full max-w-[345px]" />
       </div>
     </div>
   );
 
-  const rightPage = (
-    <div className="relative h-full w-full px-3 sm:px-6 lg:pl-7 lg:pr-4 py-2 sm:py-3 flex flex-col">
-      <div className="relative flex-1 flex flex-col px-6 sm:px-8 pt-3 pb-5 min-h-0">
+  const rightPage = page === 'left' ? null : (
+    <div className="relative h-full w-full px-2 sm:px-6 lg:pl-7 lg:pr-4 py-2 sm:py-3 flex flex-col">
+      <div className="relative flex-1 flex flex-col px-4 sm:px-8 pt-3 pb-5 min-h-0">
         <RightPageBaroqueFrame />
 
         <div className="relative z-10 text-center mb-2 ink-multiply">
-          <h2 className="font-calligraphy text-[26px] xl:text-[30px] font-semibold tracking-wide text-[#181009] leading-none">
+          <h2 className="font-calligraphy text-[26px] xl:text-[30px] font-semibold tracking-wide text-[var(--ink-accent)] leading-none transition-colors duration-200">
             Magias
           </h2>
           {preparedCap !== null && (
@@ -515,7 +566,7 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
               onChange={(e) => {
                 if (e.target.value) handleAddQuickSpell(e.target.value);
               }}
-              className="bg-transparent border-b border-[#452466]/45 font-serif italic text-[11px] font-semibold text-[#452466] focus:outline-none cursor-pointer max-w-[122px]"
+              className="folio-select font-serif italic text-[11px] font-semibold text-[#452466] py-0.5 pl-1.5 cursor-pointer max-w-[130px]"
             >
               <option value="">+ Magia SRD...</option>
               {SRD_QUICK_SPELLS.map((sp) => (
@@ -538,10 +589,10 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
             <button
               type="button"
               onClick={handleAddSpell}
-              className="flex items-center gap-0.5 font-serif italic text-xs font-bold text-[#452466] hover:text-[#7a1818] active:translate-y-[0.5px] transition-all cursor-pointer shrink-0"
+              className="flex items-center gap-0.5 font-serif italic text-xs font-bold text-[var(--ink-accent)] hover:opacity-80 active:translate-y-[0.5px] transition-all cursor-pointer shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Inscrever</span>
+              <span>Nova</span>
             </button>
           </div>
 
@@ -555,7 +606,7 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
                   onClick={() => setSelectedFilter(filter.value)}
                   className={`relative font-serif italic text-xs px-1 pb-0.5 cursor-pointer transition-colors ${
                     isSelected
-                      ? 'font-bold text-[#7a1818]'
+                      ? 'font-bold text-[var(--ink-accent)]'
                       : 'text-[#5c462e] hover:text-[#181009]'
                   }`}
                 >
@@ -564,7 +615,7 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
                     <motion.span
                       layoutId="spell-filter-ink-rule"
                       transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                      className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[#7a1818]"
+                      className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[var(--ink-accent)]"
                       aria-hidden="true"
                     />
                   )}
@@ -578,14 +629,14 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
         <div className="relative z-10 flex-1 overflow-y-auto antique-scrollbar pr-1 space-y-1.5 min-h-0 ink-multiply">
           {filteredSpells.length === 0 ? (
             <div className="py-10 text-center text-[#6e5843] font-serif italic text-sm">
-              Nenhuma magia inscrita nesta categoria.
+              Nenhuma magia.
               <div className="mt-2">
                 <button
                   type="button"
                   onClick={handleAddSpell}
                   className="text-xs font-bold text-[#452466] underline cursor-pointer"
                 >
-                  + Inscrever primeira magia
+                  + Nova magia
                 </button>
               </div>
             </div>
@@ -615,6 +666,85 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (spell.level > 0) {
+                            const slot = sheet.spellSlots[spell.level];
+                            if (!slot || slot.total - slot.used <= 0) {
+                              onNotify?.(`Sem espaços disponíveis no ${spell.level}º círculo.`, 'error');
+                              return;
+                            }
+                            onUpdate((p) => ({
+                              ...p,
+                              concentratingOn:
+                                spell.concentration || spell.duration.toLowerCase().includes('conc')
+                                  ? spell.name
+                                  : p.concentratingOn,
+                              spellSlots: {
+                                ...p.spellSlots,
+                                [spell.level]: { ...slot, used: slot.used + 1 },
+                              },
+                            }));
+                          } else if (
+                            spell.concentration ||
+                            spell.duration.toLowerCase().includes('conc')
+                          ) {
+                            onUpdate((p) => ({ ...p, concentratingOn: spell.name }));
+                          }
+
+                          const diceMatch = spell.description.match(/(\d+)\s*d\s*(\d+)/i);
+                          if (diceMatch && onShowRollResult) {
+                            const count = Math.max(1, Math.min(20, Number(diceMatch[1]) || 1));
+                            const sides = Number(diceMatch[2]) || 8;
+                            const rolls = Array.from(
+                              { length: count },
+                              () => Math.floor(Math.random() * sides) + 1
+                            );
+                            const sum = rolls.reduce((a, b) => a + b, 0);
+                            const isAttack = spell.description.toLowerCase().includes('ataque');
+                            const d20 = isAttack ? Math.floor(Math.random() * 20) + 1 : sum;
+                            onShowRollResult({
+                              id: `roll_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                              skillName: spell.name,
+                              abilityName: sheet.spellcastingAbility || 'DADO',
+                              naturalRoll: d20,
+                              rolls: isAttack ? [d20] : rolls,
+                              dieSides: isAttack ? 20 : sides,
+                              mode: 'normal',
+                              rollKind: isAttack ? 'feature-attack' : 'dice',
+                              modifier: isAttack ? spellAtk.mod : 0,
+                              total: isAttack ? d20 + spellAtk.mod : sum,
+                              isNat20: isAttack && d20 === 20,
+                              isNat1: isAttack && d20 === 1,
+                              damageRoll: isAttack
+                                ? {
+                                    formula: `${count}d${sides}`,
+                                    rolls,
+                                    modifier: 0,
+                                    total: sum,
+                                  }
+                                : undefined,
+                              timestamp: Date.now(),
+                            });
+                          }
+                          onNotify?.(
+                            spell.level > 0
+                              ? `${spell.name} lançada (${spell.level}º círculo).`
+                              : `${spell.name} lançada.`
+                          );
+                        }}
+                        className="inline-flex items-center gap-0.5 border border-[var(--ink-accent)]/50 bg-[var(--balloon-bg)] px-1.5 py-[1px] font-serif italic text-[10px] font-bold text-[var(--ink-accent)] hover:bg-[var(--ink-accent)] hover:text-[#f6ecd4] transition-colors cursor-pointer"
+                        title={
+                          spell.level > 0
+                            ? `Gastar 1 espaço do ${spell.level}º círculo e lançar`
+                            : 'Lançar truque'
+                        }
+                      >
+                        <Sparkles className="h-2.5 w-2.5" />
+                        <span>Lançar</span>
+                      </button>
                       {(spell.concentration || spell.duration.toLowerCase().includes('conc')) && (
                         <button
                           type="button"

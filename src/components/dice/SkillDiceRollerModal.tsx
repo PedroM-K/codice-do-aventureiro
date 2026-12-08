@@ -95,6 +95,10 @@ export const SkillDiceRollerModal: React.FC<SkillDiceRollerModalProps> = ({
       ? 'Salvaguarda'
       : roll?.rollKind === 'initiative'
       ? 'Iniciativa'
+      : roll?.rollKind === 'feature-attack'
+      ? 'Ataque de Habilidade'
+      : roll?.rollKind === 'feature-save'
+      ? 'Salvaguarda (CD)'
       : roll?.rollKind === 'dice'
       ? `Dado d${dieSides}`
       : 'Teste de Perícia';
@@ -134,7 +138,13 @@ export const SkillDiceRollerModal: React.FC<SkillDiceRollerModalProps> = ({
               transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
             }}
             transition={{ type: 'spring', stiffness: 390, damping: 29, mass: 0.78 }}
-            className="relative z-10 w-full max-w-md border-2 border-[#3a2a1a] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.9)] text-[#1c130b]"
+            className={`relative z-10 w-full max-w-md border-2 p-6 text-[#1c130b] transition-shadow duration-300 ${
+              isNat20
+                ? 'border-[#8c5e14] shadow-[0_0_45px_rgba(176,120,24,0.45),0_24px_60px_rgba(0,0,0,0.9)]'
+                : isNat1
+                  ? 'border-[#8a1c1c] shadow-[0_0_45px_rgba(145,25,25,0.45),0_24px_60px_rgba(0,0,0,0.9)]'
+                  : 'border-[var(--ink-border)] shadow-[0_24px_60px_rgba(0,0,0,0.9)]'
+            }`}
             style={{
               backgroundColor: '#e6d2ad',
               backgroundImage: 'url(./textures/tab-vellum.jpg)',
@@ -142,20 +152,20 @@ export const SkillDiceRollerModal: React.FC<SkillDiceRollerModalProps> = ({
               backgroundPosition: 'center',
             }}
           >
-          <div className="pointer-events-none absolute inset-[5px] border border-[#3d2d1e]/60" />
-          <BaroqueCorner position="top-left" size={44} className="absolute top-0 left-0 text-[#241a11]" />
-          <BaroqueCorner position="top-right" size={44} className="absolute top-0 right-0 text-[#241a11]" />
-          <BaroqueCorner position="bottom-left" size={44} className="absolute bottom-0 left-0 text-[#241a11]" />
-          <BaroqueCorner position="bottom-right" size={44} className="absolute bottom-0 right-0 text-[#241a11]" />
+          <div className="pointer-events-none absolute inset-[5px] border border-[var(--ink-border-soft)]" />
+          <BaroqueCorner position="top-left" size={44} className="absolute top-0 left-0 text-[var(--ink-border)]" />
+          <BaroqueCorner position="top-right" size={44} className="absolute top-0 right-0 text-[var(--ink-border)]" />
+          <BaroqueCorner position="bottom-left" size={44} className="absolute bottom-0 left-0 text-[var(--ink-border)]" />
+          <BaroqueCorner position="bottom-right" size={44} className="absolute bottom-0 right-0 text-[var(--ink-border)]" />
 
           <div className="relative z-10 ink-multiply">
-            <div className="flex items-center justify-between border-b border-[#3a2819]/45 pb-2.5">
+            <div className="flex items-center justify-between border-b border-[var(--ink-border-soft)] pb-2.5">
               <div>
                 <span className="font-serif text-[11px] uppercase tracking-widest text-[#5c462e]">
                   {kindLabel}
                   {roll.abilityName !== 'DADO' ? ` • ${roll.abilityName}` : ''}
                 </span>
-                <h3 id="dice-modal-title" className="font-calligraphy text-2xl font-bold text-[#181009]">
+                <h3 id="dice-modal-title" className="font-calligraphy text-2xl font-bold text-[var(--ink-accent)]">
                   {roll.skillName}
                 </h3>
               </div>
@@ -171,7 +181,7 @@ export const SkillDiceRollerModal: React.FC<SkillDiceRollerModalProps> = ({
             </div>
 
             {/* Modo Normal / Vantagem / Desvantagem para testes de d20 */}
-            {isD20 && roll.rollKind !== 'dice' && onReroll && (
+            {isD20 && roll.rollKind !== 'dice' && roll.rollKind !== 'feature-attack' && onReroll && (
               <div className="mt-2.5 flex items-center justify-center gap-3 text-[11.5px] font-serif italic">
                 {MODE_OPTIONS.map((opt) => {
                   const selected = activeMode === opt.value;
@@ -182,7 +192,7 @@ export const SkillDiceRollerModal: React.FC<SkillDiceRollerModalProps> = ({
                       onClick={() => onReroll(opt.value)}
                       className={`px-1 cursor-pointer transition-colors ${
                         selected
-                          ? 'font-bold text-[#7a1818] border-b border-[#7a1818]'
+                          ? 'font-bold text-[var(--ink-accent)] border-b border-[var(--ink-accent)]'
                           : 'text-[#5c462e] hover:text-[#181009]'
                       }`}
                     >
@@ -194,96 +204,149 @@ export const SkillDiceRollerModal: React.FC<SkillDiceRollerModalProps> = ({
             )}
 
             <div className="my-4 text-center">
-              <div className="h-5 mb-1.5">
-                {isNat20 && (
-                  <span className="font-serif italic text-sm font-bold tracking-widest text-[#8c5e14] uppercase">
-                    Sucesso Crítico (20 Natural)
-                  </span>
-                )}
-                {isNat1 && (
-                  <span className="font-serif italic text-sm font-bold tracking-widest text-[#7a1818] uppercase">
-                    Falha Crítica (1 Natural)
-                  </span>
-                )}
-                {!isNat20 && !isNat1 && !isShuffling && (
-                  <span className="font-serif italic text-xs tracking-wider text-[#5c462e]">
-                    Resultado da Jogada
-                  </span>
-                )}
-              </div>
-
-              {/* Icosaedro central com movimento orgânico na rolagem e assentamento suave */}
-              <motion.div
-                key={`${roll.id}-${isShuffling ? 'rolling' : 'settled'}`}
-                className="relative mx-auto flex h-24 w-24 items-center justify-center"
-                initial={isShuffling ? { scale: 0.92, rotate: -10 } : { scale: 1.15, rotate: 4 }}
-                animate={
-                  isShuffling
-                    ? { scale: [0.95, 1.07, 0.98], rotate: [-12, 14, -8, 10] }
-                    : { scale: 1, rotate: 0 }
-                }
-                transition={
-                  isShuffling
-                    ? { duration: 0.34, ease: 'easeInOut', repeat: Infinity }
-                    : { type: 'spring', stiffness: 420, damping: 20 }
-                }
-              >
-                <HandDrawnD20Icon
-                  size={88}
-                  faceLabel={displayedDie}
-                  className={
-                    isNat20
-                      ? 'drop-shadow-[0_0_8px_rgba(140,94,20,0.45)]'
-                      : isNat1
-                      ? 'drop-shadow-[0_0_8px_rgba(122,24,24,0.45)]'
-                      : ''
-                  }
-                />
-              </motion.div>
-
-              {!isShuffling && roll.rolls && roll.rolls.length > 1 && (
-                <p className="mt-1 font-ink-num text-xs text-[#5c462e]">
-                  Dados rolados: [
-                  {roll.rolls.map((val, idx) => (
-                    <span
-                      key={idx}
-                      className={val === roll.naturalRoll ? ' font-bold text-[#7a1818]' : ' opacity-70'}
-                    >
-                      {idx > 0 ? ', ' : ''}
-                      {val}
+              {roll.rollKind === 'feature-save' ? (
+                <>
+                  <div className="inline-flex flex-col items-center border border-[#3a2819]/45 bg-[#e8d5b3]/50 px-5 py-2.5">
+                    <span className="font-serif italic text-xs text-[#5c462e]">
+                      Dificuldade ({roll.saveTargetAbility || 'DES'})
                     </span>
-                  ))}
-                  ]
-                </p>
-              )}
+                    <span className="font-ink-num text-3xl font-black text-[#181009]">
+                      CD {roll.saveDc ?? 10}
+                    </span>
+                  </div>
+                  {roll.damageRoll && !isShuffling && (
+                    <div className="mt-3 pt-2.5 border-t border-[#3a2819]/25">
+                      <div className="font-serif italic text-[11px] font-bold text-[#7a1818] uppercase tracking-wider">
+                        Efeito / Dano{roll.damageType ? ` ${roll.damageType}` : ''} ({roll.damageRoll.formula})
+                      </div>
+                      <div className="mt-1 flex items-center justify-center gap-2 font-ink-num">
+                        <span className="text-xs text-[#5c462e]">
+                          Dados [{roll.damageRoll.rolls.join(', ')}]
+                          {roll.damageRoll.modifier !== 0 &&
+                            ` ${roll.damageRoll.modifier >= 0 ? '+' : ''}${roll.damageRoll.modifier}`}
+                        </span>
+                        <span className="text-[#5c462e]">=</span>
+                        <span className="text-2xl font-black text-[#7a1818] border-b border-[#7a1818]/60 px-1.5">
+                          {roll.damageRoll.total}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="h-5 mb-1.5">
+                    {isNat20 && (
+                      <span className="inline-block animate-gold-shimmer rounded-sm px-2 font-serif italic text-sm font-bold tracking-widest text-[#8c5e14] uppercase">
+                        Sucesso Crítico (20 Natural)
+                      </span>
+                    )}
+                    {isNat1 && (
+                      <span className="inline-block animate-pulse font-serif italic text-sm font-bold tracking-widest text-[#7a1818] uppercase">
+                        Falha Crítica (1 Natural)
+                      </span>
+                    )}
+                    {!isNat20 && !isNat1 && !isShuffling && (
+                      <span className="font-serif italic text-xs tracking-wider text-[#5c462e]">
+                        Resultado da Jogada
+                      </span>
+                    )}
+                  </div>
 
-              {/* Fórmula em tinta pura */}
-              <div className="mt-2.5 flex items-baseline justify-center gap-3 font-serif text-base">
-                <div className="flex flex-col items-center">
-                  <span className="italic text-[11px] text-[#5c462e]">d{dieSides}</span>
-                  <span className="font-ink-num font-bold text-lg text-[#1c1209]">
-                    {isShuffling ? '…' : roll.naturalRoll}
-                  </span>
-                </div>
-                {roll.modifier !== 0 || roll.rollKind !== 'dice' ? (
-                  <>
-                    <span className="text-[#5c462e]">+</span>
+                  {/* Icosaedro central com movimento orgânico na rolagem e assentamento suave */}
+                  <motion.div
+                    key={`${roll.id}-${isShuffling ? 'rolling' : 'settled'}`}
+                    className="relative mx-auto flex h-24 w-24 items-center justify-center"
+                    initial={isShuffling ? { scale: 0.92, rotate: -10 } : { scale: 1.15, rotate: 4 }}
+                    animate={
+                      isShuffling
+                        ? { scale: [0.95, 1.07, 0.98], rotate: [-12, 14, -8, 10] }
+                        : { scale: 1, rotate: 0 }
+                    }
+                    transition={
+                      isShuffling
+                        ? { duration: 0.34, ease: 'easeInOut', repeat: Infinity }
+                        : { type: 'spring', stiffness: 420, damping: 20 }
+                    }
+                  >
+                    <HandDrawnD20Icon
+                      size={88}
+                      faceLabel={displayedDie}
+                      className={
+                        isNat20
+                          ? 'drop-shadow-[0_0_8px_rgba(140,94,20,0.45)]'
+                          : isNat1
+                          ? 'drop-shadow-[0_0_8px_rgba(122,24,24,0.45)]'
+                          : ''
+                      }
+                    />
+                  </motion.div>
+
+                  {!isShuffling && roll.rolls && roll.rolls.length > 1 && (
+                    <p className="mt-1 font-ink-num text-xs text-[#5c462e]">
+                      Dados rolados: [
+                      {roll.rolls.map((val, idx) => (
+                        <span
+                          key={idx}
+                          className={val === roll.naturalRoll ? ' font-bold text-[#7a1818]' : ' opacity-70'}
+                        >
+                          {idx > 0 ? ', ' : ''}
+                          {val}
+                        </span>
+                      ))}
+                      ]
+                    </p>
+                  )}
+
+                  {/* Fórmula em tinta pura */}
+                  <div className="mt-2.5 flex items-baseline justify-center gap-3 font-serif text-base">
                     <div className="flex flex-col items-center">
-                      <span className="italic text-[11px] text-[#5c462e]">Bônus</span>
+                      <span className="italic text-[11px] text-[#5c462e]">d{dieSides}</span>
                       <span className="font-ink-num font-bold text-lg text-[#1c1209]">
-                        {roll.modifier >= 0 ? `+${roll.modifier}` : `${roll.modifier}`}
+                        {isShuffling ? '…' : roll.naturalRoll}
                       </span>
                     </div>
-                    <span className="text-[#5c462e]">=</span>
-                    <div className="flex flex-col items-center border-b-2 border-[#7a1818]/70 px-2">
-                      <span className="italic text-[11px] font-bold text-[#7a1818]">Total</span>
-                      <span className="font-ink-num text-2xl font-black text-[#181009]">
-                        {isShuffling ? '…' : roll.total}
-                      </span>
+                    {roll.modifier !== 0 || roll.rollKind !== 'dice' ? (
+                      <>
+                        <span className="text-[#5c462e]">+</span>
+                        <div className="flex flex-col items-center">
+                          <span className="italic text-[11px] text-[#5c462e]">Bônus</span>
+                          <span className="font-ink-num font-bold text-lg text-[#1c1209]">
+                            {roll.modifier >= 0 ? `+${roll.modifier}` : `${roll.modifier}`}
+                          </span>
+                        </div>
+                        <span className="text-[#5c462e]">=</span>
+                        <div className="flex flex-col items-center border-b-2 border-[var(--ink-accent)]/70 px-2">
+                          <span className="italic text-[11px] font-bold text-[var(--ink-accent)]">Total</span>
+                          <span className="font-ink-num text-2xl font-black text-[#181009]">
+                            {isShuffling ? '…' : roll.total}
+                          </span>
+                        </div>
+                      </>
+                    ) : null}
+                  </div>
+
+                  {roll.damageRoll && !isShuffling && (
+                    <div className="mt-3 pt-2.5 border-t border-[#3a2819]/25">
+                      <div className="font-serif italic text-[11px] font-bold text-[#7a1818] uppercase tracking-wider">
+                        Dano Causado{roll.damageType ? ` · ${roll.damageType}` : ''} ({roll.damageRoll.formula})
+                        {roll.damageRoll.isCritical ? ' · Crítico (dados dobrados)' : ''}
+                      </div>
+                      <div className="mt-1 flex items-center justify-center gap-2 font-ink-num">
+                        <span className="text-xs text-[#5c462e]">
+                          Dados [{roll.damageRoll.rolls.join(', ')}]
+                          {roll.damageRoll.modifier !== 0 &&
+                            ` ${roll.damageRoll.modifier >= 0 ? '+' : ''}${roll.damageRoll.modifier}`}
+                        </span>
+                        <span className="text-[#5c462e]">=</span>
+                        <span className="text-xl font-black text-[#7a1818] border-b border-[#7a1818]/60 px-1.5">
+                          {roll.damageRoll.total}
+                        </span>
+                      </div>
                     </div>
-                  </>
-                ) : null}
-              </div>
+                  )}
+                </>
+              )}
             </div>
 
             {/* Dados Poliédricos Rápidos */}
@@ -346,7 +409,7 @@ export const SkillDiceRollerModal: React.FC<SkillDiceRollerModalProps> = ({
                   ✦ Usar Inspiração
                 </button>
               )}
-              {onReroll && (
+              {onReroll && roll.rollKind !== 'feature-attack' && (
                 <button
                   type="button"
                   onClick={() => onReroll()}
@@ -359,7 +422,7 @@ export const SkillDiceRollerModal: React.FC<SkillDiceRollerModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="text-[#7a1818] border-b border-[#7a1818]/60 hover:border-[#7a1818] cursor-pointer transition-colors"
+                className="text-[var(--ink-accent)] border-b border-[var(--ink-accent)]/60 hover:border-[var(--ink-accent)] cursor-pointer transition-colors"
               >
                 Fechar
               </button>

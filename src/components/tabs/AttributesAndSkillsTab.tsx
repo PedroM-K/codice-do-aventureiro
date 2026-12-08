@@ -13,6 +13,7 @@ import {
   calcAbilityModifier,
   calcACTotal,
   calcAutoBaseAC,
+  calcClassSpeedBonusMeters,
   calcEffectiveSpeed,
   calcExhaustionD20Penalty,
   calcInitiativeTotal,
@@ -32,6 +33,8 @@ import {
   RightPageBaroqueFrame,
 } from '../common/GrimoireIcons';
 import { InkNumberInput } from '../common/InkNumberInput';
+import { VitalityHeartBadge, WaxSealToggle } from '../common/ManuscriptControls';
+import { COMBAT_CONDITIONS } from '../../constants/srd2024Data';
 import {
   GrimoireColophonControls,
   type GrimoireBookActions,
@@ -69,14 +72,17 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
   onRollSavingThrow,
   onRollInitiative,
 }) => {
-  const [customHpAmount, setCustomHpAmount] = useState<number>(5);
+  const [customHpAmount, setCustomHpAmount] = useState<number | undefined>(undefined);
   const [newBonusName, setNewBonusName] = useState('');
-  const [newBonusValue, setNewBonusValue] = useState(2);
+  const [newBonusValue, setNewBonusValue] = useState<number | undefined>(undefined);
   const [rollingSkillId, setRollingSkillId] = useState<string | null>(null);
   const [justCycledSkillId, setJustCycledSkillId] = useState<string | null>(null);
   const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
   const [editingAbilityKey, setEditingAbilityKey] = useState<AbilityName | null>(null);
   const [editingInitiative, setEditingInitiative] = useState(false);
+  const [hpFeedback, setHpFeedback] = useState<{ id: number; text: string; isDamage: boolean } | null>(null);
+  const [isDamageShaking, setIsDamageShaking] = useState(false);
+  const [concentrationPrompt, setConcentrationPrompt] = useState<{ spellName: string; dc: number } | null>(null);
 
   const profBonus = calcProficiencyBonus(sheet.profile.level, sheet.overrideProficiencyBonus);
   const d20Opts = calcSheetD20Options(sheet);
@@ -93,6 +99,7 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
       heavyMinStr &&
       (sheet.abilities.FOR?.value ?? 10) < heavyMinStr
   );
+  const classSpeedBonus = calcClassSpeedBonusMeters(sheet);
   const acInfo = calcACTotal(sheet.acBase, sheet.acBonuses, sheet.overrideAc);
   const initInfo = calcInitiativeTotal(sheet.abilities, sheet.initiativeOverride, d20Opts);
   const passivePerc = calcPassivePerception(
@@ -102,15 +109,48 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
     sheet.passivePerceptionOverride,
     d20Opts
   );
-  const speedInfo = calcEffectiveSpeed(sheet.speed, sheet.exhaustionLevel, hasHeavyStrPenalty);
+  const speedInfo = calcEffectiveSpeed(
+    sheet.speed,
+    sheet.exhaustionLevel,
+    hasHeavyStrPenalty,
+    classSpeedBonus
+  );
   const hitDice = sheet.hitDice || { total: sheet.profile.level || 0, used: 0, die: 8 as const };
+  const hasExplicitHitDice = Boolean(sheet.hitDice);
+  const hasInitiativeData =
+    (sheet.abilities.DES?.value ?? 0) > 0 ||
+    sheet.abilities.DES?.overrideModifier !== undefined ||
+    initInfo.isOverridden ||
+    initInfo.total !== 0;
   const deathSaves = sheet.deathSaves || { successes: 0, failures: 0 };
+  const isCriticalHp = sheet.hpMax > 0 && sheet.hpCurrent <= 0;
+  const isLowHp = sheet.hpMax > 0 && sheet.hpCurrent > 0 && sheet.hpCurrent / sheet.hpMax <= 0.35;
   const showDeathSaves =
-    (sheet.hpMax > 0 && sheet.hpCurrent === 0) ||
+    isCriticalHp ||
     deathSaves.successes > 0 ||
     deathSaves.failures > 0;
 
+  const pushHpFeedback = (text: string, isDamage: boolean) => {
+    const id = Date.now();
+    setHpFeedback({ id, text, isDamage });
+    window.setTimeout(() => {
+      setHpFeedback((cur) => (cur?.id === id ? null : cur));
+    }, 1300);
+  };
+
   const handleApplyDamage = (amount: number) => {
+    if (amount > 0) {
+      setIsDamageShaking(false);
+      window.requestAnimationFrame(() => setIsDamageShaking(true));
+      window.setTimeout(() => setIsDamageShaking(false), 320);
+      pushHpFeedback(`−${amount}`, true);
+      if (sheet.concentratingOn) {
+        setConcentrationPrompt({
+          spellName: sheet.concentratingOn,
+          dc: Math.max(10, Math.floor(amount / 2)),
+        });
+      }
+    }
     onUpdate((prev) => {
       const result = applyDamageRule(
         prev.hpCurrent,
@@ -128,10 +168,17 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
   };
 
   const handleApplyHeal = (amount: number) => {
-    onUpdate((prev) => ({
-      ...prev,
-      hpCurrent: applyHealingRule(prev.hpCurrent, prev.hpMax, amount),
-    }));
+    if (amount > 0) {
+      pushHpFeedback(`+${amount}`, false);
+    }
+    onUpdate((prev) => {
+      const nextHp = applyHealingRule(prev.hpCurrent, prev.hpMax, amount);
+      return {
+        ...prev,
+        hpCurrent: nextHp,
+        deathSaves: nextHp > 0 ? { successes: 0, failures: 0 } : prev.deathSaves,
+      };
+    });
   };
 
   const handleToggleTempHp = () => {
@@ -185,7 +232,7 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
       ],
     }));
     setNewBonusName('');
-    setNewBonusValue(2);
+    setNewBonusValue(undefined);
   };
 
   const handleToggleSavingThrow = (key: AbilityName) => {
@@ -255,6 +302,22 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
     });
   };
 
+  const activeConditions = sheet.conditions || [];
+  const hasDisadvantageCondition = COMBAT_CONDITIONS.some(
+    (c) => c.disadvantageD20 && activeConditions.includes(c.id)
+  );
+
+  const handleToggleCondition = (condId: string) => {
+    onUpdate((prev) => {
+      const current = prev.conditions || [];
+      const exists = current.includes(condId);
+      return {
+        ...prev,
+        conditions: exists ? current.filter((c) => c !== condId) : [...current, condId],
+      };
+    });
+  };
+
   const handleTriggerSkillRoll = (skill: SkillDefinition) => {
     setRollingSkillId(skill.id);
     setTimeout(() => setRollingSkillId(null), 450);
@@ -266,49 +329,90 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
   // =========================================================================
   // PÁGINA ESQUERDA — RESPIRO AUTÊNTICO + STATUS VITAIS EM TINTA + ATRIBUTOS
   // =========================================================================
-  const leftPage = (
-    <div className="relative h-full w-full px-3 sm:px-5 lg:pl-9 lg:pr-7 py-2 sm:py-3 flex flex-col justify-between bg-transparent">
-      {/* Ornamento barroco EXCLUSIVAMENTE no canto inferior esquerdo (1:1 com a referência) */}
+  const leftPage = page === 'right' ? null : (
+    <div className="relative h-full w-full px-3 sm:px-6 lg:pl-10 lg:pr-8 py-2.5 sm:py-3 flex flex-col justify-between gap-2 bg-transparent">
+      {/* Ornamento barroco no canto inferior esquerdo */}
       <BaroqueCorner
         position="bottom-left"
-        className="hidden lg:block absolute bottom-1.5 left-5 text-[#241a11]/90 ink-multiply"
-        size={68}
+        className="hidden lg:block absolute bottom-1.5 left-5 text-[var(--ink-border)] transition-colors duration-200"
+        size={64}
       />
 
-      <div className="relative z-10 h-full grid grid-cols-1 sm:grid-cols-12 gap-3 lg:gap-4 items-stretch">
-        {/* Área Esquerda: Molduras Barrocas Centradas para Pontos de Vida & Classe de Armadura */}
-        <div className="sm:col-span-7 flex flex-col justify-between pt-2 pb-1 px-1 sm:pl-4 sm:pr-2 ink-multiply">
-          <div className="flex-1 flex flex-col justify-center gap-3 xl:gap-4 py-1">
+      <div className="relative z-10 flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_136px] xl:grid-cols-[minmax(0,1fr)_144px] sm:grid-rows-[minmax(0,1fr)] gap-4 lg:gap-5 items-stretch">
+        {/* Área Esquerda: 3 Balões Simétricos (PV, C.A., Salvaguardas) */}
+        <div className="h-full min-h-0 flex flex-col justify-between gap-3 py-1 overflow-y-auto antique-scrollbar pr-0.5 ink-multiply">
             {/* 1. PONTOS DE VIDA (PV), VIDA TEMPORÁRIA, DADOS DE VIDA & CONTRA A MORTE */}
-            <section className="relative px-5 py-3 bg-[#e8d5b3]/25">
-              <RightPageBaroqueFrame cornerSize={26} insetPx={3} />
+            <section
+              style={
+                !isCriticalHp && !isLowHp
+                  ? { backgroundColor: 'var(--balloon-bg)' }
+                  : undefined
+              }
+              className={`relative px-4 py-2.5 transition-colors duration-200 animate-balloon-enter ${
+                isDamageShaking ? 'animate-hp-shake ' : ''
+              }${
+                isCriticalHp
+                  ? 'bg-[#e8c6ba]/50 animate-vital-critical'
+                  : isLowHp
+                    ? 'bg-[#ebd0be]/45'
+                    : ''
+              }`}
+            >
+              <RightPageBaroqueFrame cornerSize={22} insetPx={3} />
 
-              <div className="relative z-10 space-y-2">
-                <div className="text-center border-b border-[#3a2819]/35 pb-0.5">
-                  <h3 className="font-calligraphy text-[20px] leading-tight tracking-wide text-[#5a1414]">
+              <div className="relative z-10 space-y-1.5">
+                <div className="relative flex items-center justify-center gap-2 border-b border-[#3a2819]/35 pb-0.5">
+                  <VitalityHeartBadge hpCurrent={sheet.hpCurrent} hpMax={sheet.hpMax} size={17} />
+                  <h3 className="font-calligraphy text-[20px] leading-tight tracking-wide text-[var(--ink-accent)]">
                     Pontos de Vida
                   </h3>
+                  <AnimatePresence>
+                    {hpFeedback && (
+                      <motion.span
+                        key={hpFeedback.id}
+                        initial={{ opacity: 0, y: 4, scale: 0.85 }}
+                        animate={{ opacity: 1, y: -4, scale: 1.05 }}
+                        exit={{ opacity: 0, y: -12 }}
+                        transition={{ duration: 0.35 }}
+                        className={`absolute right-0 font-ink-num text-sm font-bold ${
+                          hpFeedback.isDamage ? 'text-[#8b1414]' : 'text-[#1c5937]'
+                        }`}
+                      >
+                        {hpFeedback.text}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
                 </div>
 
                 <div className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-1">
                   <div className="flex items-baseline gap-1">
                     <InkNumberInput
+                      allowEmpty
                       min={0}
                       fallbackValue={0}
-                      value={sheet.hpCurrent}
+                      placeholder="—"
+                      value={sheet.hpMax === 0 && sheet.hpCurrent === 0 ? undefined : sheet.hpCurrent}
                       onCommit={(val) => onUpdate((p) => ({ ...p, hpCurrent: Math.max(0, val ?? 0) }))}
                       aria-label="PV Atual"
-                      className="w-12 bg-transparent border-b border-transparent hover:border-[#2b1f14]/45 focus:border-[#7a1818] text-center font-ink-num font-bold text-[28px] leading-none text-[#1c1209] focus:outline-none"
+                      className={`w-12 bg-transparent border-b border-transparent hover:border-[#2b1f14]/45 focus:border-[#7a1818] text-center font-ink-num font-bold text-[28px] leading-none placeholder:text-[#75624e]/50 focus:outline-none transition-colors duration-300 ${
+                        isCriticalHp
+                          ? 'text-[#a11616]'
+                          : isLowHp
+                            ? 'text-[#8c3214]'
+                            : 'text-[#1c1209]'
+                      }`}
                       title="PV Atual (clique para editar)"
                     />
                     <span className="font-serif text-lg text-[#5c462e]">/</span>
                     <InkNumberInput
+                      allowEmpty
                       min={0}
                       fallbackValue={0}
-                      value={sheet.hpMax}
+                      placeholder="—"
+                      value={sheet.hpMax > 0 ? sheet.hpMax : undefined}
                       onCommit={(val) => onUpdate((p) => ({ ...p, hpMax: Math.max(0, val ?? 0) }))}
                       aria-label="PV Máximo"
-                      className="w-11 bg-transparent border-b border-transparent hover:border-[#2b1f14]/45 focus:border-[#7a1818] text-center font-ink-num font-semibold text-xl text-[#4a3826] focus:outline-none"
+                      className="w-11 bg-transparent border-b border-transparent hover:border-[#2b1f14]/45 focus:border-[#7a1818] text-center font-ink-num font-semibold text-xl text-[#4a3826] placeholder:text-[#75624e]/50 focus:outline-none"
                       title="PV Máximo (clique para editar)"
                     />
                     <span className="font-serif italic text-[11px] text-[#6e5843] ml-0.5">máx</span>
@@ -341,7 +445,7 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                 {/* Traço de Pena como Medidor de Vitalidade */}
                 <div className="relative h-[5px] w-full border-t border-b border-[#3a2819]/50 overflow-hidden">
                   <div
-                    className="h-full bg-[#7a1818]/80 transition-[width] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    className="h-full bg-[var(--ink-accent)]/85 transition-[width] duration-400 ease-[cubic-bezier(0.22,1,0.36,1)]"
                     style={{ width: `${hpPercent}%` }}
                   />
                 </div>
@@ -370,22 +474,23 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => handleApplyDamage(customHpAmount)}
+                      onClick={() => handleApplyDamage(customHpAmount ?? 0)}
                       className="cursor-pointer italic font-bold text-[#6e1717] border-b border-[#6e1717]/40 hover:border-[#6e1717] active:translate-y-[1px] transition-transform duration-100"
                     >
                       Dano
                     </button>
                     <InkNumberInput
+                      allowEmpty
                       min={1}
-                      fallbackValue={5}
+                      placeholder="—"
                       value={customHpAmount}
-                      onCommit={(val) => setCustomHpAmount(Math.max(1, val ?? 5))}
+                      onCommit={(val) => setCustomHpAmount(val !== undefined ? Math.max(1, val) : undefined)}
                       aria-label="Quantidade de dano ou cura"
-                      className="w-8 bg-transparent border-b border-[#3a2819]/50 text-center font-ink-num text-[12px] font-bold text-[#1c1209] focus:outline-none"
+                      className="w-8 bg-transparent border-b border-[#3a2819]/50 text-center font-ink-num text-[12px] font-bold text-[#1c1209] placeholder:text-[#75624e]/55 focus:outline-none"
                     />
                     <button
                       type="button"
-                      onClick={() => handleApplyHeal(customHpAmount)}
+                      onClick={() => handleApplyHeal(customHpAmount ?? 0)}
                       className="cursor-pointer italic font-bold text-[#214b57] border-b border-[#214b57]/40 hover:border-[#214b57] active:translate-y-[1px] transition-transform duration-100"
                     >
                       Cura
@@ -429,10 +534,12 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                   <div className="flex items-center gap-1 text-[#5c462e]">
                     <span className="italic" title="Dados de Vida disponíveis / totais">DV:</span>
                     <InkNumberInput
+                      allowEmpty
                       min={0}
                       max={20}
                       fallbackValue={0}
-                      value={Math.max(0, hitDice.total - hitDice.used)}
+                      placeholder="—"
+                      value={hitDice.total > 0 ? Math.max(0, hitDice.total - hitDice.used) : undefined}
                       onCommit={(avail) => {
                         const a = Math.max(0, Math.min(hitDice.total || 20, avail ?? 0));
                         onUpdate((p) => {
@@ -442,14 +549,16 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                         });
                       }}
                       aria-label="Dados de vida disponíveis"
-                      className="w-5 bg-transparent border-b border-[#3a2819]/30 text-center font-ink-num font-bold text-[#1c1209] focus:outline-none"
+                      className="w-5 bg-transparent border-b border-[#3a2819]/30 text-center font-ink-num font-bold text-[#1c1209] placeholder:text-[#75624e]/55 focus:outline-none"
                     />
                     <span>/</span>
                     <InkNumberInput
+                      allowEmpty
                       min={0}
                       max={20}
                       fallbackValue={0}
-                      value={hitDice.total}
+                      placeholder="—"
+                      value={hitDice.total > 0 ? hitDice.total : undefined}
                       onCommit={(tot) => {
                         const total = Math.max(0, Math.min(20, tot ?? 0));
                         onUpdate((p) => {
@@ -458,11 +567,15 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                         });
                       }}
                       aria-label="Dados de vida totais"
-                      className="w-5 bg-transparent border-b border-[#3a2819]/30 text-center font-ink-num font-bold text-[#4a3826] focus:outline-none"
+                      className="w-5 bg-transparent border-b border-[#3a2819]/30 text-center font-ink-num font-bold text-[#4a3826] placeholder:text-[#75624e]/55 focus:outline-none"
                     />
                     <select
-                      value={hitDice.die}
+                      value={hasExplicitHitDice ? hitDice.die : ''}
                       onChange={(e) => {
+                        if (!e.target.value) {
+                          onUpdate((p) => ({ ...p, hitDice: undefined }));
+                          return;
+                        }
                         const die = Number(e.target.value) as 6 | 8 | 10 | 12;
                         onUpdate((p) => ({
                           ...p,
@@ -470,8 +583,9 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                         }));
                       }}
                       aria-label="Tipo de dado de vida"
-                      className="bg-transparent font-ink-num font-bold text-[#1f444f] focus:outline-none cursor-pointer"
+                      className="folio-select text-[11px] font-ink-num font-bold text-[#1f444f] pr-4 pl-1 cursor-pointer"
                     >
+                      <option value="">—</option>
                       <option value={6}>d6</option>
                       <option value={8}>d8</option>
                       <option value={10}>d10</option>
@@ -480,7 +594,78 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                   </div>
                 </div>
 
-                {/* Testes Contra a Morte (exibido suavemente quando cai a 0 PV) */}
+                {/* Dados de Vida secundários (Multiclasse com dados diferentes) */}
+                {sheet.hitDicePools && sheet.hitDicePools.length > 1 && (
+                  <div className="flex flex-wrap items-center justify-end gap-2 text-[10.5px] font-ink-num text-[#5c462e]">
+                    {sheet.hitDicePools.slice(1).map((pool, poolIdx) => {
+                      const avail = Math.max(0, pool.total - pool.used);
+                      return (
+                        <button
+                          key={`${pool.die}-${poolIdx}`}
+                          type="button"
+                          onClick={() =>
+                            onUpdate((p) => ({
+                              ...p,
+                              hitDicePools: (p.hitDicePools || []).map((entry, idx) =>
+                                idx === poolIdx + 1
+                                  ? {
+                                      ...entry,
+                                      used: entry.used >= entry.total ? 0 : entry.used + 1,
+                                    }
+                                  : entry
+                              ),
+                            }))
+                          }
+                          className="border border-[var(--ink-border-soft)] bg-[#f6ecd4]/55 px-1.5 py-[0.5px] text-[#1f444f] hover:border-[var(--ink-accent)] cursor-pointer transition-colors"
+                          title={`Multiclasse: ${avail}/${pool.total} d${pool.die} disponíveis (clique para gastar/restaurar)`}
+                        >
+                          +{avail}/{pool.total} d{pool.die}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Alerta de Concentração ao sofrer dano */}
+                <AnimatePresence>
+                  {concentrationPrompt && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="flex items-center justify-between gap-2 border border-[#452466]/45 bg-[#452466]/10 px-2 py-1 text-[10.5px] font-serif">
+                        <span className="text-[#452466] font-semibold truncate">
+                          Concentração ({concentrationPrompt.spellName}) · CD{' '}
+                          <strong className="font-ink-num">{concentrationPrompt.dc}</strong>
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onRollSavingThrow?.('CON');
+                              setConcentrationPrompt(null);
+                            }}
+                            className="border border-[#452466] bg-[#452466] px-1.5 py-0.5 text-[10px] font-bold text-[#f6ecd4] hover:opacity-90 cursor-pointer"
+                          >
+                            Testar CON
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConcentrationPrompt(null)}
+                            className="text-[#5c462e] hover:text-[#181009] cursor-pointer px-0.5"
+                            aria-label="Dispensar aviso de concentração"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Testes Contra a Morte (destaque dramático quando chega a 0 PV) */}
                 <AnimatePresence initial={false}>
                   {showDeathSaves && (
                     <motion.div
@@ -490,7 +675,13 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                       transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                       className="overflow-hidden"
                     >
-                      <div className="flex items-center justify-between gap-2 border-t border-[#7a1818]/30 pt-1 text-[10.5px] font-serif">
+                      <div
+                        className={`flex items-center justify-between gap-2 border-t pt-1 px-1 text-[10.5px] font-serif ${
+                          isCriticalHp
+                            ? 'border-[#8e1010]/60 bg-[#7a1818]/[0.08]'
+                            : 'border-[#7a1818]/30'
+                        }`}
+                      >
                         <div className="flex items-center gap-1 text-[#214b57]">
                           <span className="italic font-semibold">Sucessos</span>
                           {[0, 1, 2].map((idx) => (
@@ -531,15 +722,17 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                     onClick={() =>
                       onUpdate((p) => ({ ...p, heroicInspiration: !p.heroicInspiration }))
                     }
-                    className={`flex items-center gap-1 cursor-pointer transition-colors ${
+                    className={`flex items-center gap-1.5 cursor-pointer transition-colors ${
                       sheet.heroicInspiration
-                        ? 'font-bold text-[#8c5e14]'
+                        ? 'font-bold text-[#8c5e14] animate-gold-shimmer'
                         : 'italic text-[#6e5843] hover:text-[#1c1209]'
                     }`}
                     title="Inspiração Heroica (2024): gaste para jogar novamente qualquer dado."
                   >
-                    <span
-                      className={`inline-block h-2.5 w-2.5 rotate-45 border ${
+                    <motion.span
+                      animate={sheet.heroicInspiration ? { rotate: [45, 225, 45] } : { rotate: 45 }}
+                      transition={{ duration: 0.4 }}
+                      className={`inline-block h-2.5 w-2.5 border ${
                         sheet.heroicInspiration
                           ? 'border-[#8c5e14] bg-[#c29b59]'
                           : 'border-[#5c462e] bg-transparent'
@@ -587,9 +780,14 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                       +
                     </button>
                     {exhPenalty < 0 && (
-                      <span className="font-ink-num text-[10px] font-bold text-[#7a1818]">
+                      <motion.span
+                        key={exhPenalty}
+                        initial={{ scale: 1.25 }}
+                        animate={{ scale: 1 }}
+                        className="font-ink-num text-[10px] font-bold text-[#7a1818]"
+                      >
                         ({exhPenalty})
-                      </span>
+                      </motion.span>
                     )}
                   </div>
                 </div>
@@ -597,12 +795,18 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
             </section>
 
             {/* 2. CLASSE DE ARMADURA (C.A.), INICIATIVA, DESLOCAMENTO & PERCEPÇÃO PASSIVA */}
-            <section className="relative px-5 py-3 bg-[#e8d5b3]/25">
-              <RightPageBaroqueFrame cornerSize={26} insetPx={3} />
+            <section
+              style={{
+                backgroundColor: 'var(--balloon-bg)',
+                animationDelay: '45ms',
+              }}
+              className="relative px-4 py-2 transition-colors duration-200 animate-balloon-enter"
+            >
+              <RightPageBaroqueFrame cornerSize={22} insetPx={3} />
 
               <div className="relative z-10 space-y-1.5">
                 <div className="text-center border-b border-[#3a2819]/35 pb-0.5">
-                  <h3 className="font-calligraphy text-[20px] leading-tight tracking-wide text-[#1f444f]">
+                  <h3 className="font-calligraphy text-[20px] leading-tight tracking-wide text-[var(--ink-accent)]">
                     Classe de Armadura
                     {acInfo.isOverridden && (
                       <span className="ml-1.5 font-serif text-[10px] italic text-[#7a1818]" title="Valor ajustado manualmente">
@@ -616,18 +820,24 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                   <label className="flex items-center justify-start gap-1 font-serif italic text-xs text-[#5c462e]">
                     <span>Base</span>
                     <InkNumberInput
+                      allowEmpty
                       min={0}
                       fallbackValue={0}
-                      value={sheet.acBase}
+                      placeholder="—"
+                      value={sheet.acBase > 0 ? sheet.acBase : undefined}
                       onCommit={(val) => onUpdate((p) => ({ ...p, acBase: val ?? 0 }))}
                       aria-label="C.A. Base"
-                      className="w-8 bg-transparent border-b border-transparent hover:border-[#3a2819]/60 focus:border-[#7a1818] text-center font-ink-num text-xs font-bold text-[#1c1209] focus:outline-none"
+                      className="w-8 bg-transparent border-b border-transparent hover:border-[#3a2819]/60 focus:border-[#7a1818] text-center font-ink-num text-xs font-bold text-[#1c1209] placeholder:text-[#75624e]/55 focus:outline-none"
                       title="C.A. Base (ex: Armadura)"
                     />
                   </label>
 
-                  <span className="font-ink-num font-bold text-[30px] leading-none text-[#1c1209]">
-                    {acInfo.total}
+                  <span
+                    className={`font-ink-num font-bold text-[30px] leading-none ${
+                      acInfo.total > 0 || acInfo.isOverridden ? 'text-[#1c1209]' : 'text-[#75624e]/55'
+                    }`}
+                  >
+                    {acInfo.total > 0 || acInfo.isOverridden ? acInfo.total : '—'}
                   </span>
 
                   <label className="flex items-center justify-end gap-1 text-[11px] font-serif italic text-[#5c462e]" title="Ajuste manual (override) de C.A.">
@@ -643,7 +853,7 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                   </label>
                 </div>
 
-                {/* Fórmula Automática de C.A. & Escudo (5.5e) */}
+                {/* Fórmula Automática de C.A. & Escudo (SRD 5.2) */}
                 <div className="flex items-center justify-between gap-2 text-[10.5px] font-serif border-t border-[#3a2819]/20 pt-1">
                   <select
                     aria-label="Fórmula de Classe de Armadura"
@@ -666,7 +876,7 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                         };
                       });
                     }}
-                    className="min-w-0 flex-1 bg-transparent border-b border-[#3a2819]/25 font-serif italic text-[#3b2816] focus:outline-none cursor-pointer"
+                    className="folio-select min-w-0 flex-1 text-[11px] font-serif italic text-[#3b2816] py-0.5 pl-1.5 cursor-pointer"
                   >
                     <option value="custom">C.A. Manual</option>
                     <option value="unarmored">Sem Armadura (10+DES)</option>
@@ -677,43 +887,32 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                     <option value="monk">Monge (10+DES+SAB)</option>
                     <option value="draconic">Dracônica (10+DES+CAR)</option>
                   </select>
-                  <label
-                    className={`inline-flex items-center gap-1 shrink-0 font-semibold ${
-                      sheet.acFormula === 'monk'
-                        ? 'opacity-45 cursor-not-allowed text-[#5c462e]'
-                        : 'cursor-pointer text-[#1f444f]'
-                    }`}
+                  <WaxSealToggle
+                    disabled={sheet.acFormula === 'monk'}
+                    checked={sheet.acFormula !== 'monk' && Boolean(sheet.shieldEquipped)}
+                    label="Escudo (+2)"
                     title={
                       sheet.acFormula === 'monk'
                         ? 'Monge 2024 não usa Escudo com Defesa sem Armadura'
                         : 'Somar +2 de Escudo à C.A.'
                     }
-                  >
-                    <input
-                      type="checkbox"
-                      disabled={sheet.acFormula === 'monk'}
-                      checked={sheet.acFormula !== 'monk' && Boolean(sheet.shieldEquipped)}
-                      onChange={(e) => {
-                        const shieldEquipped = e.target.checked;
-                        onUpdate((p) => {
-                          const f = p.acFormula || 'custom';
-                          return {
-                            ...p,
-                            shieldEquipped,
-                            acBase:
-                              f === 'custom'
-                                ? Math.max(0, p.acBase + (shieldEquipped ? 2 : -2))
-                                : calcAutoBaseAC(p.abilities, f, {
-                                    shieldEquipped,
-                                    armorBaseAc: equippedArmorBaseAc,
-                                  }),
-                          };
-                        });
-                      }}
-                      className="accent-[#1f444f]"
-                    />
-                    <span>Escudo (+2)</span>
-                  </label>
+                    onChange={(shieldEquipped) => {
+                      onUpdate((p) => {
+                        const f = p.acFormula || 'custom';
+                        return {
+                          ...p,
+                          shieldEquipped,
+                          acBase:
+                            f === 'custom'
+                              ? Math.max(0, p.acBase + (shieldEquipped ? 2 : -2))
+                              : calcAutoBaseAC(p.abilities, f, {
+                                  shieldEquipped,
+                                  armorBaseAc: equippedArmorBaseAc,
+                                }),
+                        };
+                      });
+                    }}
+                  />
                 </div>
 
                 {/* Bônus extras marcáveis integrados diretamente no pergaminho */}
@@ -760,13 +959,14 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                     className="flex-1 min-w-0 bg-transparent border-b border-[#3a2819]/25 hover:border-[#3a2819]/60 focus:border-[#7a1818] font-serif italic text-[11.5px] text-[#1c1209] placeholder:text-[#75624e]/75 focus:outline-none"
                   />
                   <InkNumberInput
+                    allowEmpty
                     min={-10}
                     max={20}
-                    fallbackValue={2}
+                    placeholder="—"
                     value={newBonusValue}
-                    onCommit={(val) => setNewBonusValue(val ?? 0)}
+                    onCommit={(val) => setNewBonusValue(val)}
                     aria-label="Valor do bônus de C.A."
-                    className="w-7 bg-transparent border-b border-[#3a2819]/25 hover:border-[#3a2819]/60 text-center font-ink-num text-xs font-bold text-[#1c1209] focus:outline-none focus:border-[#7a1818]"
+                    className="w-7 bg-transparent border-b border-[#3a2819]/25 hover:border-[#3a2819]/60 text-center font-ink-num text-xs font-bold text-[#1c1209] placeholder:text-[#75624e]/55 focus:outline-none focus:border-[#7a1818]"
                   />
                   <button
                     type="button"
@@ -799,10 +999,12 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                         <button
                           type="button"
                           onClick={() => onRollInitiative?.()}
-                          className="font-ink-num text-xs font-bold text-[#1c1209] hover:text-[#7a1818] cursor-pointer"
+                          className={`font-ink-num text-xs font-bold hover:text-[#7a1818] cursor-pointer ${
+                            hasInitiativeData ? 'text-[#1c1209]' : 'text-[#75624e]/65'
+                          }`}
                           title="Rolar Iniciativa (1d20)"
                         >
-                          {formatModifier(initInfo.total)}{initInfo.isOverridden ? '*' : ''}
+                          {hasInitiativeData ? `${formatModifier(initInfo.total)}${initInfo.isOverridden ? '*' : ''}` : '—'}
                         </button>
                         <button
                           type="button"
@@ -818,26 +1020,30 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
 
                   <div className="flex flex-col items-center">
                     <span className="font-serif italic text-[#5c462e]">
-                      Desloc.{speedInfo.reducedBy > 0 ? '*' : ''}
+                      Desloc.{speedInfo.isModified ? '*' : ''}
                     </span>
                     <div className="flex items-center justify-center gap-0.5 whitespace-nowrap">
                       <input
                         type="text"
                         value={sheet.speed || ''}
                         onChange={(e) => onUpdate((p) => ({ ...p, speed: e.target.value }))}
-                        placeholder="9 m"
+                        placeholder="—"
                         aria-label="Deslocamento"
                         title={
-                          speedInfo.reducedBy > 0
-                            ? `Efetivo: ${speedInfo.label} (−${speedInfo.reducedBy} m por Exaustão/Carga)`
+                          speedInfo.isModified
+                            ? `Efetivo: ${speedInfo.label}${speedInfo.bonusMeters > 0 ? ` (+${speedInfo.bonusMeters} m classe)` : ''}${speedInfo.reducedBy > 0 ? ` (−${speedInfo.reducedBy} m Exaustão/Carga)` : ''}`
                             : 'Deslocamento base'
                         }
                         className={`${
-                          speedInfo.reducedBy > 0 ? 'w-9' : 'w-12'
-                        } bg-transparent border-b border-transparent hover:border-[#3a2819]/40 focus:border-[#7a1818] text-center font-ink-num text-xs font-bold text-[#1c1209] placeholder:text-[#75624e]/75 focus:outline-none`}
+                          speedInfo.isModified ? 'w-9' : 'w-12'
+                        } bg-transparent border-b border-transparent hover:border-[#3a2819]/40 focus:border-[var(--ink-accent)] text-center font-ink-num text-xs font-bold text-[#1c1209] placeholder:text-[#75624e]/75 focus:outline-none`}
                       />
-                      {speedInfo.reducedBy > 0 && (
-                        <span className="font-ink-num text-[10px] font-bold text-[#7a1818] whitespace-nowrap">
+                      {speedInfo.isModified && (
+                        <span
+                          className={`font-ink-num text-[10px] font-bold whitespace-nowrap ${
+                            speedInfo.reducedBy > speedInfo.bonusMeters ? 'text-[#7a1818]' : 'text-[#1c5937]'
+                          }`}
+                        >
                           →{speedInfo.label}
                         </span>
                       )}
@@ -846,34 +1052,56 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
 
                   <div className="flex flex-col items-center" title="10 + Percepção">
                     <span className="font-serif italic text-[#5c462e]">Perc. Pass.</span>
-                    <span className="font-ink-num text-xs font-bold text-[#1c1209]">
-                      {passivePerc.total}
+                    <span
+                      className={`font-ink-num text-xs font-bold ${
+                        passivePerc.total > 0 || passivePerc.isOverridden ? 'text-[#1c1209]' : 'text-[#75624e]/65'
+                      }`}
+                    >
+                      {passivePerc.total > 0 || passivePerc.isOverridden ? passivePerc.total : '—'}
                     </span>
                   </div>
                 </div>
               </div>
             </section>
 
-            {/* 3. SALVAGUARDAS (TESTES DE RESISTÊNCIA) */}
-            <section className="relative px-5 py-2.5 bg-[#e8d5b3]/25">
-              <RightPageBaroqueFrame cornerSize={22} insetPx={3} />
+            {/* 3. SALVAGUARDAS & CONDIÇÕES */}
+            <section
+              style={{
+                backgroundColor: 'var(--balloon-bg)',
+                animationDelay: '90ms',
+              }}
+              className="relative px-4 py-2 transition-colors duration-200 animate-balloon-enter"
+            >
+              <RightPageBaroqueFrame cornerSize={20} insetPx={3} />
 
               <div className="relative z-10 space-y-1">
-                <div className="text-center border-b border-[#3a2819]/30 pb-0.5">
-                  <h3 className="font-calligraphy text-[16.5px] leading-none tracking-wide text-[#3b2816]">
+                <div className="flex items-center justify-center gap-2 border-b border-[#3a2819]/30 pb-0.5">
+                  <h3 className="font-calligraphy text-[16.5px] leading-none tracking-wide text-[var(--ink-accent)]">
                     Salvaguardas
                   </h3>
+                  {hasDisadvantageCondition && (
+                    <span className="font-serif italic text-[9.5px] font-bold text-[#8b1414] animate-pulse">
+                      (Desv. d20)
+                    </span>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-3 gap-x-2.5 gap-y-1 pt-0.5">
                   {ABILITIES_LIST.map(({ key, fullName }) => {
+                    const ability = sheet.abilities[key];
                     const entry = sheet.savingThrows?.[key];
-                    const { total, proficient } = calcSavingThrowTotal(
-                      sheet.abilities[key],
+                    const { total, proficient, isOverridden } = calcSavingThrowTotal(
+                      ability,
                       entry,
                       profBonus,
                       d20Opts
                     );
+                    const hasSaveData =
+                      (ability?.value ?? 0) > 0 ||
+                      ability?.overrideModifier !== undefined ||
+                      proficient ||
+                      isOverridden ||
+                      exhPenalty !== 0;
                     return (
                       <div key={key} className="flex items-center justify-between gap-1 text-xs">
                         <button
@@ -888,30 +1116,51 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                         <button
                           type="button"
                           onClick={() => onRollSavingThrow?.(key)}
-                          className="flex-1 flex items-baseline justify-between border-b border-[#261b12]/35 pb-[1px] font-ink-num text-[11px] hover:text-[#7a1818] cursor-pointer"
+                          className="flex-1 flex items-baseline justify-between border-b border-[var(--ink-border-soft)] pb-[1px] font-ink-num text-[11px] hover:text-[var(--ink-accent)] cursor-pointer transition-colors"
                           title={`Rolar Salvaguarda de ${fullName} (1d20 ${formatModifier(total)})`}
                         >
                           <span className="font-semibold">{key}</span>
-                          <span className="font-bold">{formatModifier(total)}</span>
+                          <span className={`font-bold ${hasSaveData ? '' : 'text-[#75624e]/65'}`}>
+                            {hasSaveData ? formatModifier(total) : '—'}
+                          </span>
                         </button>
                       </div>
                     );
                   })}
                 </div>
+
+                {/* Condições Rápidas em grade 3x2 simétrica */}
+                <div className="grid grid-cols-3 gap-1.5 border-t border-[var(--ink-border-soft)]/50 pt-1.5">
+                  {COMBAT_CONDITIONS.map((cond) => {
+                    const active = activeConditions.includes(cond.id);
+                    return (
+                      <button
+                        key={cond.id}
+                        type="button"
+                        onClick={() => handleToggleCondition(cond.id)}
+                        title={cond.effectHint}
+                        className={`w-full py-[1.5px] text-center font-serif italic text-[10px] border transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[var(--ink-accent)] bg-[var(--ink-accent)] text-[#f6ecd4] font-bold'
+                            : 'border-[var(--ink-border-soft)]/60 bg-transparent text-[#5c462e] hover:border-[var(--ink-accent)]'
+                        }`}
+                      >
+                        {cond.name}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </section>
-          </div>
-
-          <GrimoireColophonControls actions={bookActions} className="mt-auto pt-1 w-full max-w-[244px] lg:ml-14" />
         </div>
 
-        {/* Coluna Direita da Página Esquerda: ATRIBUTOS EM CARTUCHOS DOURADOS QUADRADOS (1:1 COM REFERÊNCIA) */}
-        <div className="sm:col-span-5 flex flex-col items-center justify-between py-0.5">
-          <h2 className="font-calligraphy text-[24px] xl:text-[28px] font-semibold tracking-wide text-[#19110a] leading-none mb-1.5 text-center ink-multiply">
+        {/* Coluna Direita da Página Esquerda: ATRIBUTOS EM CARTUCHOS DOURADOS SIMÉTRICOS (3x2 no mobile, coluna no desktop) */}
+        <div className="h-full min-h-0 flex flex-col items-center justify-between py-1 overflow-hidden">
+          <h2 className="shrink-0 font-calligraphy text-[22px] xl:text-[26px] font-semibold tracking-wide text-[var(--ink-accent)] leading-none mb-2 text-center transition-colors duration-200">
             Atributos
           </h2>
 
-          <div className="flex-1 w-full flex flex-col items-center justify-between gap-1.5">
+          <div className="flex-1 min-h-0 w-full grid grid-cols-3 sm:flex sm:flex-col sm:items-center sm:justify-between gap-2 sm:gap-1.5">
             {ABILITIES_LIST.map(({ key, fullName }) => {
               const ability = sheet.abilities[key];
               const score = ability?.value ?? 0;
@@ -921,12 +1170,11 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
               return (
                 <div
                   key={key}
-                  className="relative w-full max-w-[134px] flex-1 min-h-[68px] flex flex-col items-center justify-center px-2 py-1 select-none transition-transform duration-150 hover:-translate-y-[1.5px] active:translate-y-[0.5px]"
+                  className="relative w-full h-[70px] sm:h-auto sm:flex-1 min-h-0 sm:max-h-[88px] flex flex-col items-center justify-center px-1.5 sm:px-2 py-0.5 select-none transition-transform duration-150 hover:-translate-y-[1.5px] active:translate-y-[0.5px]"
                   style={{
                     backgroundImage: 'url(./textures/attribute-cartouche.webp)',
                     backgroundSize: '100% 100%',
                     backgroundPosition: 'center',
-                    filter: 'drop-shadow(0 2px 4px rgba(32, 18, 8, 0.35))',
                   }}
                   title={`${fullName}: Valor ${score} (${formatModifier(modifier)})`}
                 >
@@ -934,7 +1182,7 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                   <button
                     type="button"
                     onClick={() => onRollAbility?.(key)}
-                    className="font-ink-num font-bold text-[18px] xl:text-[21px] tracking-[0.07em] text-[#1c130a] hover:text-[#7a1818] leading-none cursor-pointer transition-colors"
+                    className="font-ink-num font-bold text-[18px] xl:text-[21px] tracking-[0.07em] text-[#1c130a] hover:text-[var(--ink-accent)] leading-none cursor-pointer transition-colors"
                     title={`Rolar ${fullName} (1d20 ${formatModifier(modifier)})`}
                   >
                     {key}
@@ -979,25 +1227,30 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                         type="button"
                         onClick={() => setEditingAbilityKey(key)}
                         className={`text-[13.5px] font-bold cursor-pointer hover:text-[#7a1818] transition-colors ${
-                          isOverridden ? 'text-[#7a1818] underline decoration-[#7a1818]/45' : ''
+                          isOverridden
+                            ? 'text-[#7a1818] underline decoration-[#7a1818]/45'
+                            : score === 0
+                              ? 'text-[#75624e]/65'
+                              : ''
                         }`}
                         title="Clique para ajuste manual (override) de modificador"
                       >
-                        {formatModifier(modifier)}
-                        {isOverridden ? '*' : ''}
+                        {score > 0 || isOverridden ? `${formatModifier(modifier)}${isOverridden ? '*' : ''}` : '—'}
                       </button>
                     )}
 
                     <span className="text-[11px] text-[#5c462e] inline-flex items-center">
                       (
                       <InkNumberInput
+                        allowEmpty
                         min={0}
                         max={30}
                         fallbackValue={0}
-                        value={score}
+                        placeholder="—"
+                        value={score > 0 ? score : undefined}
                         onCommit={(val) => handleAbilityChange(key, Math.max(0, Math.min(30, val ?? 0)))}
                         aria-label={`Valor base de ${fullName}`}
-                        className="w-5 bg-transparent border-b border-transparent hover:border-[#3a2819]/60 focus:border-[#7a1818] text-center font-ink-num text-[11.5px] text-[#5c462e] focus:text-[#1c1209] focus:outline-none"
+                        className="w-5 bg-transparent border-b border-transparent hover:border-[#3a2819]/60 focus:border-[#7a1818] text-center font-ink-num text-[11.5px] text-[#5c462e] placeholder:text-[#75624e]/55 focus:text-[#1c1209] focus:outline-none"
                         title={`Valor base de ${fullName} (clique para digitar)`}
                       />
                       )
@@ -1009,21 +1262,23 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
           </div>
         </div>
       </div>
+
+      <GrimoireColophonControls actions={bookActions} className="relative z-10 shrink-0 pt-1.5 lg:ml-[46px]" />
     </div>
   );
 
   // =========================================================================
   // PÁGINA DIREITA — MOLDURA BARROCA + PERÍCIAS EM LINHAS DE TINTA E D20
   // =========================================================================
-  const rightPage = (
-    <div className="relative h-full w-full px-3 sm:px-6 lg:pl-7 lg:pr-5 py-2 sm:py-3 flex flex-col">
-      {/* Caixa interna da moldura barroca com margem orgânica idêntica à referência */}
-      <div className="relative flex-1 flex flex-col px-5 sm:px-7 pt-3 pb-5 min-h-0">
+  const rightPage = page === 'left' ? null : (
+    <div className="relative h-full w-full px-2 sm:px-6 lg:pl-7 lg:pr-5 py-2 sm:py-3 flex flex-col">
+      {/* Caixa interna da moldura barroca */}
+      <div className="relative flex-1 flex flex-col px-4 sm:px-7 pt-3 pb-5 min-h-0">
         <RightPageBaroqueFrame />
 
-        {/* Título Centralizado em Caligrafia Pura (SEM linha abaixo, idêntico à referência) */}
+        {/* Título centralizado em caligrafia */}
         <div className="relative z-10 text-center mb-1.5 ink-multiply">
-          <h2 className="font-calligraphy text-[26px] xl:text-[30px] font-semibold tracking-wide text-[#181009] leading-none">
+          <h2 className="font-calligraphy text-[26px] xl:text-[30px] font-semibold tracking-wide text-[var(--ink-accent)] leading-none transition-colors duration-200">
             Perícias
           </h2>
         </div>
@@ -1032,6 +1287,14 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
         <div className="relative z-10 flex-1 flex flex-col justify-between py-0.5 ink-multiply">
           {sheet.skills.map((skill, idx) => {
             const { total, isOverridden } = calcSkillTotal(skill, sheet.abilities, profBonus, d20Opts);
+            const hasSkillData =
+              (sheet.abilities[skill.ability]?.value ?? 0) > 0 ||
+              sheet.abilities[skill.ability]?.overrideModifier !== undefined ||
+              skill.proficiency !== 'none' ||
+              (skill.extraBonus || 0) !== 0 ||
+              isOverridden ||
+              exhPenalty !== 0 ||
+              Boolean(d20Opts.jackOfAllTrades && profBonus > 0);
             const isRolling = rollingSkillId === skill.id;
             const isJustCycled = justCycledSkillId === skill.id;
             const isRowEditing = editingSkillId === skill.id;
@@ -1040,32 +1303,26 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
             return (
               <div
                 key={skill.id}
-                className="group relative flex items-center justify-between gap-2.5 px-1 transition-colors hover:bg-[#3a2819]/[0.05]"
+                className="group relative flex items-center justify-between gap-2.5 px-1 py-1 sm:py-0 transition-colors hover:bg-[#3a2819]/[0.05]"
               >
                 {/* Anel Cameo Ornamental Vazado à Esquerda — Alterna treino direto */}
-                <motion.button
+                <button
                   type="button"
-                  whileTap={{ scale: 0.88 }}
                   onClick={() => handleCycleProficiency(skill.id)}
-                  className="shrink-0 inline-flex items-center justify-center cursor-pointer hover:scale-105 transition-transform"
+                  className="shrink-0 inline-flex items-center justify-center cursor-pointer hover:scale-105 active:scale-90 transition-transform duration-150"
                   title={`Alternar treino de ${skill.name} (${skill.proficiency === 'none' ? 'Nenhum' : skill.proficiency === 'proficient' ? 'Proficiente' : 'Especialista'})`}
                 >
-                  <motion.span
-                    className="inline-flex"
-                    initial={false}
-                    animate={
-                      isJustCycled
-                        ? { scale: [0.82, 1.18, 1], rotate: [0, -7, 0] }
-                        : { scale: 1, rotate: 0 }
-                    }
-                    transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                  <span
+                    className={`inline-flex transition-transform duration-200 ${
+                      isJustCycled ? 'scale-115 -rotate-6' : 'scale-100 rotate-0'
+                    }`}
                   >
                     <CameoRingIcon state={skill.proficiency} size={23} />
-                  </motion.span>
-                </motion.button>
+                  </span>
+                </button>
 
                 {/* Linha Sólida Horizontal de Tinta com Botão Semântico do Nome e Modificador Editável */}
-                <div className="flex-1 flex items-baseline justify-between border-b-[1.2px] border-[#261b12]/75 pb-[1px] min-w-0">
+                <div className="flex-1 flex items-baseline justify-between border-b-[1.2px] border-[var(--ink-border-soft)] pb-[1px] min-w-0">
                   <button
                     type="button"
                     onClick={() => {
@@ -1074,7 +1331,7 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                     className="flex-1 text-left flex items-baseline gap-1 min-w-0 cursor-pointer focus:outline-none"
                     title={`Rolar ${skill.name}: 1d20 ${formatModifier(total)}`}
                   >
-                    <span className="font-serif text-[14px] xl:text-[14.5px] font-normal text-[#1b130c] group-hover:text-[#7a1818] truncate transition-colors leading-[1.18]">
+                    <span className="font-serif text-[14px] xl:text-[14.5px] font-normal text-[#1b130c] group-hover:text-[var(--ink-accent)] truncate transition-colors leading-[1.18]">
                       {skill.name}
                     </span>
                     <span className="font-ink-num text-[10px] text-[#5e4a36] shrink-0">
@@ -1128,12 +1385,15 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                       type="button"
                       onClick={() => setEditingSkillId(skill.id)}
                       className={`font-ink-num text-[13px] font-bold shrink-0 ml-2 cursor-pointer hover:text-[#7a1818] hover:underline ${
-                        isOverridden ? 'text-[#7a1818]' : 'text-[#1b130c]'
+                        isOverridden
+                          ? 'text-[#7a1818]'
+                          : hasSkillData
+                            ? 'text-[#1b130c]'
+                            : 'text-[#75624e]/60'
                       }`}
                       title="Clique para ajustar bônus extra ou override desta perícia"
                     >
-                      {formatModifier(total)}
-                      {isOverridden ? '*' : ''}
+                      {hasSkillData ? `${formatModifier(total)}${isOverridden ? '*' : ''}` : '—'}
                     </button>
                   )}
                 </div>

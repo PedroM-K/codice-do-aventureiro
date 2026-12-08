@@ -1,24 +1,53 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import type { ActiveTab, ThemeMode } from '../../types/dnd';
+import {
+  Backpack,
+  BookOpen,
+  Download,
+  Palette,
+  Shield,
+  Sparkles,
+  Swords,
+  User,
+} from 'lucide-react';
+import type { ActiveTab, PageTone, ThemeMode } from '../../types/dnd';
+import type { LegalTabId } from '../legal/LegalInfoModal';
+import type { GrimoireBookActions } from '../common/GrimoireColophonControls';
 
 interface GrimoireFrameProps {
   activeTab: ActiveTab;
   theme: ThemeMode;
+  pageTone?: PageTone;
   turnSeq?: number;
   turnDirection?: number;
   openingKey?: number;
   coverState?: 'closed' | 'opening' | 'open';
   characterName?: string;
+  characterSubtitle?: string;
+  bookActions?: GrimoireBookActions;
   onOpenCover?: () => void;
+  onReturnToCover?: () => void;
   onCompleteOpening?: () => void;
   onTabChange: (tab: ActiveTab) => void;
+  onOpenLegal?: (tab?: LegalTabId) => void;
   children: React.ReactNode;
 }
 
+const MOBILE_NAV_ITEMS: Array<{
+  id: ActiveTab;
+  shortLabel: string;
+  Icon: React.FC<{ className?: string }>;
+}> = [
+  { id: 'profile', shortLabel: 'Perfil', Icon: User },
+  { id: 'attributes-skills', shortLabel: 'Atributos', Icon: Shield },
+  { id: 'features', shortLabel: 'Habilidades', Icon: Swords },
+  { id: 'spells', shortLabel: 'Magias', Icon: Sparkles },
+  { id: 'inventory', shortLabel: 'Mochila', Icon: Backpack },
+];
+
 const LeatherCoverFace: React.FC<{
   characterName?: string;
-}> = ({ characterName }) => {
+}> = React.memo(({ characterName }) => {
   const trimmedName = characterName?.trim();
 
   return (
@@ -52,33 +81,47 @@ const LeatherCoverFace: React.FC<{
       />
 
       {/* Moldura interna discreta e gravação em ouro envelhecido (somente Códice do Aventureiro) */}
-      <div className="relative z-10 w-full h-full flex flex-col items-center justify-center px-12 sm:px-16 text-center">
-        <div className="space-y-3.5">
+      <div className="relative z-10 w-full h-full flex flex-col items-center justify-center px-10 sm:px-14 text-center">
+        <div className="space-y-3">
           <h1
-            className="font-calligraphy text-3xl sm:text-[38px] xl:text-[42px] font-bold tracking-[0.06em] text-[#e0bd7b] leading-snug"
+            className="text-xl sm:text-[26px] xl:text-[30px] font-bold uppercase tracking-[0.14em] leading-snug select-none"
             style={{
-              textShadow: '0 3px 10px rgba(0,0,0,0.95), 0 1px 0 rgba(255,235,190,0.25)',
+              fontFamily: '"Cormorant Garamond", Georgia, serif',
+              backgroundImage:
+                'linear-gradient(174deg, #f0d797 0%, #c89b49 42%, #8a5e1f 74%, #d6b164 100%)',
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent',
+              filter:
+                'drop-shadow(0 2px 4px rgba(0, 0, 0, 0.96)) drop-shadow(0 -1px 0 rgba(255, 232, 180, 0.16))',
+              opacity: 0.9,
             }}
           >
             Códice do Aventureiro
           </h1>
 
-          <div className="mx-auto flex items-center justify-center gap-2.5">
-            <span className="h-[1px] w-10 bg-gradient-to-r from-transparent to-[#c59a54]/70" />
-            <span className="h-1.5 w-1.5 rotate-45 border border-[#d6b26f]/85 bg-[#5a1414]/80" />
-            <span className="h-[1px] w-10 bg-gradient-to-l from-transparent to-[#c59a54]/70" />
+          <div className="mx-auto flex items-center justify-center gap-2.5 opacity-80">
+            <span className="h-[1px] w-12 bg-gradient-to-r from-transparent to-[#b88b42]/70" />
+            <span className="h-1.5 w-1.5 rotate-45 border border-[#c89b49]/80 bg-[#2d160b]/85" />
+            <span className="h-[1px] w-12 bg-gradient-to-l from-transparent to-[#b88b42]/70" />
           </div>
 
           {trimmedName && (
-            <p className="font-serif italic text-sm sm:text-base text-[#e4cd9f]/95 tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]">
-              Crônicas de {trimmedName}
+            <p
+              className="italic text-xs sm:text-sm tracking-[0.08em]"
+              style={{
+                fontFamily: '"Cormorant Garamond", Georgia, serif',
+                color: 'rgba(210, 173, 108, 0.85)',
+                textShadow: '0 2px 4px rgba(0,0,0,0.95)',
+              }}
+            >
+              {trimmedName}
             </p>
           )}
         </div>
       </div>
     </div>
   );
-};
+});
 
 interface TabSpec {
   id: ActiveTab;
@@ -103,10 +146,10 @@ const TABS: TabSpec[] = [
     id: 'profile',
     label: 'Perfil',
     vertical: false,
-    topPercent: '11.4%',
-    heightPercent: '13.6%',
-    inactiveWidth: 96,
-    activeWidth: 158,
+    topPercent: '9.5%',
+    heightPercent: '12.2%',
+    inactiveWidth: 112,
+    activeWidth: 152,
     clipPathD:
       'M 1,0.16 C 0.72,0.15 0.44,0.03 0.14,0.05 C 0.05,0.07 0.03,0.40 0.05,0.72 C 0.07,0.88 0.34,0.94 0.66,0.92 C 0.84,0.91 0.94,0.94 1,0.95 Z',
     inkStrokeD:
@@ -118,10 +161,10 @@ const TABS: TabSpec[] = [
     id: 'attributes-skills',
     label: 'Atributos\ne Perícias',
     vertical: false,
-    topPercent: '27.4%',
-    heightPercent: '16.8%',
-    inactiveWidth: 112,
-    activeWidth: 184,
+    topPercent: '23.8%',
+    heightPercent: '15.2%',
+    inactiveWidth: 126,
+    activeWidth: 170,
     clipPathD:
       'M 1,0.15 C 0.80,0.22 0.62,0.21 0.38,0.11 C 0.24,0.05 0.15,0.04 0.10,0.08 L 0.06,0.11 L 0.04,0.43 L 0.07,0.47 L 0.03,0.52 C 0.03,0.68 0.05,0.80 0.08,0.84 C 0.24,0.89 0.58,0.87 0.80,0.92 C 0.91,0.94 0.96,0.95 1,0.94 Z',
     inkStrokeD:
@@ -130,34 +173,49 @@ const TABS: TabSpec[] = [
     hoverTiltDeg: -1.1,
   },
   {
+    id: 'features',
+    label: 'Habilidades',
+    vertical: true,
+    topPercent: '41.2%',
+    heightPercent: '15.6%',
+    inactiveWidth: 96,
+    activeWidth: 112,
+    clipPathD:
+      'M 1,0.05 C 0.70,0.06 0.38,0.07 0.14,0.09 C 0.07,0.10 0.05,0.26 0.07,0.48 L 0.12,0.51 L 0.06,0.55 C 0.06,0.74 0.08,0.89 0.14,0.92 C 0.42,0.95 0.72,0.92 1,0.91 Z',
+    inkStrokeD:
+      'M 100,5 C 70,6 38,7 14,9 C 7,10 5,26 7,48 L 12,51 L 6,55 C 6,74 8,89 14,92 C 42,95 72,92 100,91',
+    highlightD: 'M 14,13 C 10,34 10,60 13,86',
+    hoverTiltDeg: 1.2,
+  },
+  {
     id: 'spells',
     label: 'Magias',
     vertical: true,
-    topPercent: '47.2%',
-    heightPercent: '18.2%',
-    inactiveWidth: 62,
-    activeWidth: 118,
+    topPercent: '58.6%',
+    heightPercent: '14.6%',
+    inactiveWidth: 96,
+    activeWidth: 112,
     clipPathD:
       'M 1,0.03 C 0.68,0.05 0.36,0.06 0.14,0.08 C 0.08,0.09 0.06,0.16 0.07,0.25 L 0.12,0.28 L 0.06,0.31 C 0.05,0.44 0.06,0.56 0.08,0.65 L 0.13,0.68 L 0.07,0.72 C 0.07,0.83 0.08,0.91 0.14,0.93 C 0.40,0.95 0.72,0.92 1,0.91 Z',
     inkStrokeD:
       'M 100,3 C 68,5 36,6 14,8 C 8,9 6,16 7,25 L 12,28 L 6,31 C 5,44 6,56 8,65 L 13,68 L 7,72 C 7,83 8,91 14,93 C 40,95 72,92 100,91',
     highlightD: 'M 14,12 C 10,32 10,58 13,86',
-    hoverTiltDeg: -1.6,
+    hoverTiltDeg: -1.5,
   },
   {
     id: 'inventory',
     label: 'Inventário',
     vertical: true,
-    topPercent: '68.2%',
-    heightPercent: '19.8%',
-    inactiveWidth: 62,
-    activeWidth: 118,
+    topPercent: '75.0%',
+    heightPercent: '15.6%',
+    inactiveWidth: 96,
+    activeWidth: 112,
     clipPathD:
       'M 1,0.04 C 0.70,0.06 0.38,0.05 0.14,0.08 C 0.07,0.09 0.05,0.28 0.07,0.52 C 0.08,0.64 0.09,0.70 0.09,0.72 L 0.15,0.76 L 0.08,0.80 C 0.08,0.88 0.10,0.93 0.18,0.94 C 0.44,0.96 0.74,0.93 1,0.92 Z',
     inkStrokeD:
       'M 100,4 C 70,6 38,5 14,8 C 7,9 5,28 7,52 C 8,64 9,70 9,72 L 15,76 L 8,80 C 8,88 10,93 18,94 C 44,96 74,93 100,92',
     highlightD: 'M 14,12 C 11,34 11,58 14,88',
-    hoverTiltDeg: 1.5,
+    hoverTiltDeg: 1.4,
   },
 ];
 
@@ -174,8 +232,8 @@ const PRELOAD_TEXTURES = [
 const CASCADE_TIMES = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1] as const;
 const CASCADE_ROOT_ANGLES = [0, -8.5, -30, -60, -93, -126, -153, -172.5, -180] as const;
 const CASCADE_FLEX_BELL = [0, -6.5, -12.5, -14.5, -13, -9.5, -5.5, -2.0, 0] as const;
-const CASCADE_FLEX_WEIGHTS = [0, 0.82, 1.05, 1.25] as const;
-const CASCADE_SEGMENTS = 4;
+const CASCADE_FLEX_WEIGHTS = [0, 0.95, 1.35] as const;
+const CASCADE_SEGMENTS = 3;
 
 interface CascadeLeafSpec {
   id: string;
@@ -188,11 +246,9 @@ interface CascadeLeafSpec {
 }
 
 const DESKTOP_CASCADE_LEAVES: readonly CascadeLeafSpec[] = [
-  { id: 'c1', delay: 0.26, duration: 0.58, zOffset: 8, chapterHint: 'Tesouro', accentColor: 'rgba(140, 94, 20, 0.16)' },
-  { id: 'c2', delay: 0.4, duration: 0.6, zOffset: 6, chapterHint: 'Inventário', accentColor: 'rgba(122, 24, 24, 0.16)' },
-  { id: 'c3', delay: 0.54, duration: 0.62, zOffset: 4, chapterHint: 'Magias', accentColor: 'rgba(69, 36, 102, 0.16)' },
-  { id: 'c4', delay: 0.68, duration: 0.64, zOffset: 2, chapterHint: 'Perícias', accentColor: 'rgba(122, 24, 24, 0.16)' },
-  { id: 'c5', delay: 0.84, duration: 0.78, zOffset: 0, chapterHint: 'Atributos', accentColor: 'rgba(36, 26, 17, 0.16)', isFinal: true },
+  { id: 'c1', delay: 0.22, duration: 0.52, zOffset: 6, chapterHint: 'Inventário', accentColor: 'rgba(122, 24, 24, 0.16)' },
+  { id: 'c2', delay: 0.38, duration: 0.56, zOffset: 3, chapterHint: 'Magias', accentColor: 'rgba(69, 36, 102, 0.16)' },
+  { id: 'c3', delay: 0.54, duration: 0.66, zOffset: 0, chapterHint: 'Atributos', accentColor: 'rgba(36, 26, 17, 0.16)', isFinal: true },
 ];
 
 const FlyleafPaperVisual: React.FC<{ side: 'front' | 'back'; chapterHint: string; accentColor: string }> = ({
@@ -253,7 +309,7 @@ const CascadeLeafChain: React.FC<CascadeLeafChainProps> = ({ index, spec, onFina
         top: 0,
         bottom: 0,
         left: '50%',
-        width: '12.5%',
+        width: '16.6667%',
         transformOrigin: 'left center',
         transformStyle: 'preserve-3d',
         willChange: 'transform',
@@ -296,7 +352,7 @@ const CascadeLeafChain: React.FC<CascadeLeafChainProps> = ({ index, spec, onFina
           className="absolute top-0 bottom-0"
           style={{
             left: `${frontLeftPercent}%`,
-            width: '400%',
+            width: '300%',
             backgroundColor: '#e5d1ab',
             backgroundImage: 'url(./textures/page-turn-right.jpg)',
             backgroundSize: '100% 100%',
@@ -338,7 +394,7 @@ const CascadeLeafChain: React.FC<CascadeLeafChainProps> = ({ index, spec, onFina
           className="absolute top-0 bottom-0"
           style={{
             left: `${backLeftPercent}%`,
-            width: '400%',
+            width: '300%',
             backgroundColor: '#e5d1ab',
             backgroundImage: 'url(./textures/page-turn-left.jpg)',
             backgroundSize: '100% 100%',
@@ -378,22 +434,43 @@ const CascadeLeafChain: React.FC<CascadeLeafChainProps> = ({ index, spec, onFina
   return leafContent;
 };
 
-export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
+export const GrimoireFrame: React.FC<GrimoireFrameProps> = React.memo(({
   activeTab,
   theme,
-  turnSeq = 0,
-  turnDirection = 1,
+  pageTone = 'classic',
+  turnSeq: _turnSeq = 0,
+  turnDirection: _turnDirection = 1,
   openingKey = 0,
   coverState = 'open',
   characterName,
+  characterSubtitle,
+  bookActions,
   onOpenCover,
+  onReturnToCover,
   onCompleteOpening,
   onTabChange,
+  onOpenLegal,
   children,
 }) => {
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const openingFinishedRef = useRef(false);
   const isGothic = theme === 'gothic-dark';
+  const pageToneOverlayStyle: React.CSSProperties | null = (() => {
+    switch (pageTone) {
+      case 'ivory':
+        return { backgroundColor: 'rgba(255, 250, 236, 0.28)', mixBlendMode: 'soft-light' };
+      case 'sepia':
+        return { backgroundColor: 'rgba(138, 92, 34, 0.16)', mixBlendMode: 'multiply' };
+      case 'moonlit':
+        return {
+          backgroundColor: 'rgba(62, 92, 128, 0.22)',
+          mixBlendMode: 'color',
+          boxShadow: 'inset 0 0 42px rgba(24, 38, 58, 0.16)',
+        };
+      default:
+        return null;
+    }
+  })();
   const [isCoverHovered, setIsCoverHovered] = useState(false);
   const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
@@ -429,7 +506,7 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
       return;
     }
     // Timer de segurança caso reducedMotion ou aba em segundo plano pulem callbacks
-    const fallbackMs = isDesktopViewport ? 1950 : 1280;
+    const fallbackMs = isDesktopViewport ? 1450 : 1220;
     const timer = window.setTimeout(completeOpeningOnce, fallbackMs);
     return () => window.clearTimeout(timer);
   }, [isOpening, openingKey, isDesktopViewport, completeOpeningOnce]);
@@ -467,7 +544,11 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
 
   return (
     <div
-      className="relative min-h-screen w-full overflow-x-hidden flex flex-col items-center justify-center py-2 sm:py-3 px-2 sm:px-4 select-none"
+      className={`relative min-h-screen w-full overflow-x-clip flex flex-col items-center select-none ${
+        isClosed
+          ? 'justify-center py-4 px-3 lg:py-3 lg:px-4'
+          : 'justify-start lg:justify-center p-0 lg:py-3 lg:px-4'
+      }`}
       style={{
         backgroundColor: '#0b0806',
         backgroundImage:
@@ -477,13 +558,13 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
         ['--mobile-vellum-bg' as string]: 'url(./textures/page-right-vellum.jpg)',
       }}
     >
-      {/* Escurecimento sutil da mesa para manter o contraste escuro da referência */}
+      {/* Escurecimento sutil da mesa para contraste com o couro */}
       <div className="pointer-events-none fixed inset-0 bg-[#070504]/68" />
 
       {/* CAPA FECHADA NO MOBILE/TABLET (< lg) — TOQUE PARA ABRIR O TOMO */}
       {isClosed && !isDesktopViewport && (
         <div
-          className="relative z-20 flex w-full max-w-[390px] items-center justify-center py-4"
+          className="relative z-20 flex w-full max-w-[360px] flex-col items-center justify-center py-2"
           style={{ perspective: '2400px' }}
         >
           <div className="relative w-full aspect-[664/732]" style={{ perspective: '2400px' }}>
@@ -508,7 +589,9 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
               }}
               transition={{ type: 'spring', stiffness: 320, damping: 38, mass: 0.9 }}
             >
-              <LeatherCoverFace characterName={characterName} />
+              <LeatherCoverFace
+                characterName={characterName}
+              />
             </motion.div>
 
             <button
@@ -521,41 +604,90 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
               aria-label="Abrir Códice do Aventureiro"
             />
           </div>
+
+          <p className="mt-4 font-serif italic text-xs tracking-wide text-[#cbb286]/80">
+            Toque no tomo para abrir
+          </p>
         </div>
       )}
 
       {/* Palco Central do Grimório (Capa Fechada no Desktop -> Abertura 3D -> Livro Aberto + Abas) */}
       {!(isClosed && !isDesktopViewport) && (
-        <div className="relative z-10 w-full max-w-[1360px] lg:pl-[104px]">
-          {/* NAVEGAÇÃO MOBILE (< lg) — FÓLIO COMPACTO */}
+        <div className="relative z-10 w-full max-w-[1360px] lg:pl-[104px] flex-1 lg:flex-none flex flex-col">
+          {/* CABEÇALHO DE COURO DO CÓDICE DE BOLSO (< lg) */}
           {!isClosed && (
-            <nav
-              aria-label="Navegação Mobile do Grimório"
-              className="no-print flex lg:hidden gap-1.5 mb-2 overflow-x-auto pb-1"
+            <header
+              className="no-print sticky top-0 z-40 flex lg:hidden items-center justify-between gap-2 px-3 py-2 border-b border-[#c29b59]/30 shadow-[0_6px_18px_rgba(0,0,0,0.65)]"
+              style={{
+                backgroundColor: '#1a110a',
+                backgroundImage:
+                  'linear-gradient(180deg, rgba(46,28,15,0.88) 0%, rgba(23,14,8,0.97) 100%)',
+              }}
             >
-              {TABS.map((tab) => {
-                const isActive = activeTab === tab.id;
-                return (
+              <div className="min-w-0 flex items-center gap-2.5">
+                {onReturnToCover && (
                   <button
-                    key={tab.id}
                     type="button"
-                    onClick={() => onTabChange(tab.id)}
-                    className={`flex-1 whitespace-nowrap rounded-sm border px-2.5 py-1.5 font-serif italic text-xs font-bold transition ${
-                      isActive
-                        ? 'border-[#3a2a1a] bg-[#e5d0ab] text-[#1a1109] shadow'
-                        : 'border-[#4a3723]/60 bg-[#21170e]/80 text-[#c2b29a]'
-                    }`}
+                    onClick={onReturnToCover}
+                    aria-label="Voltar para a capa do grimório"
+                    title="Capa do Códice"
+                    className="shrink-0 h-8 w-8 rounded-xs border border-[#c29b59]/35 bg-[#2a1a0e]/80 flex items-center justify-center text-[#d8ba84] active:scale-95 transition-transform cursor-pointer"
                   >
-                    {tab.label.replace('\n', ' ')}
+                    <BookOpen className="h-4 w-4" />
                   </button>
-                );
-              })}
-            </nav>
+                )}
+                <div className="min-w-0">
+                  <div className="truncate font-calligraphy text-[18px] leading-tight text-[#f0dec0] tracking-wide">
+                    {characterName?.trim() || 'Códice do Aventureiro'}
+                  </div>
+                  {characterSubtitle && (
+                    <div className="truncate font-serif italic text-[10.5px] leading-none text-[#c5ac84]/85 mt-0.5">
+                      {characterSubtitle}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {bookActions && (
+                <div className="shrink-0 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={bookActions.onOpenSheetDrawer}
+                    aria-label="Gerenciar fichas"
+                    title="Fichas, Importar e PDF"
+                    className="inline-flex items-center gap-1 h-8 px-2 rounded-xs border border-[#c29b59]/30 bg-[#2a1a0e]/75 text-[#e6d0a7] font-serif italic text-[11px] active:scale-95 transition-transform cursor-pointer"
+                  >
+                    <BookOpen className="h-3.5 w-3.5 text-[#cfa862]" />
+                    <span>{bookActions.sheetCount}</span>
+                  </button>
+                  {bookActions.onOpenColors && (
+                    <button
+                      type="button"
+                      onClick={bookActions.onOpenColors}
+                      aria-label="Cores e aparência"
+                      title="Cores e Luz Noturna"
+                      className="h-8 w-8 rounded-xs border border-[#c29b59]/30 bg-[#2a1a0e]/75 flex items-center justify-center text-[#e6d0a7] active:scale-95 transition-transform cursor-pointer"
+                    >
+                      <Palette className="h-3.5 w-3.5 text-[#cfa862]" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={bookActions.onExportJson}
+                    aria-label="Salvar ficha em arquivo JSON"
+                    title="Salvar JSON"
+                    className="h-8 w-8 rounded-xs border border-[#c29b59]/30 bg-[#2a1a0e]/75 flex items-center justify-center text-[#e6d0a7] active:scale-95 transition-transform cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5 text-[#cfa862]" />
+                  </button>
+                </div>
+              )}
+            </header>
           )}
 
-          {/* O LIVRO FÍSICO ABERTO / FECHADO (1328 x 732 — PROPORÇÃO EXATA DA REFERÊNCIA) */}
+          {/* O LIVRO FÍSICO ABERTO / FECHADO (1328 x 732 NO DESKTOP — FÓLIO DE BOLSO NO MOBILE) */}
           <motion.div
-            className="relative mx-auto w-full lg:aspect-[1328/732] max-w-[1260px]"
+            className="relative mx-auto w-full flex-1 lg:flex-none lg:aspect-[1328/732] max-w-[1260px] lg:max-h-[calc(100vh-28px)] flex flex-col lg:block"
             initial={false}
             animate={
               isClosed && isDesktopViewport
@@ -565,10 +697,6 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
             transition={{
               duration: 0.98,
               ease: [0.22, 1, 0.36, 1],
-            }}
-            style={{
-              // Com a mesa limpa ao redor, aproveita praticamente toda a altura visível
-              maxHeight: 'calc(100vh - 28px)',
             }}
           >
             {/* Sombra realista projetada pelo livro aberto sobre a mesa (oculta enquanto fechado) */}
@@ -590,8 +718,8 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
                 initial={showDesktopCoverOpening ? { opacity: 0, x: 16 } : false}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{
-                  duration: 0.44,
-                  delay: showDesktopCoverOpening ? 1.14 : 0,
+                  duration: 0.36,
+                  delay: showDesktopCoverOpening ? 0.78 : 0,
                   ease: [0.22, 1, 0.36, 1],
                 }}
                 className="no-print hidden lg:block pointer-events-none absolute inset-y-0 left-0 w-full"
@@ -609,44 +737,25 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
 
                 {TABS.map((tab, idx) => {
                   const isActive = activeTab === tab.id;
-                  const targetWidth = isActive ? tab.activeWidth : tab.inactiveWidth;
-                  const targetRight = isActive ? '94.3%' : '98.35%';
-                  const ripplePhase = turnSeq > 0 ? (turnDirection >= 0 ? -1 : 1) * (idx % 2 === 0 ? 1 : -0.7) : 0;
 
                   return (
-                    <motion.div
+                    <div
                       key={tab.id}
                       className="pointer-events-none absolute"
                       style={{
                         top: tab.topPercent,
                         height: tab.heightPercent,
-                        // Aba ativa (z-22) estende-se sobre a pilha até o interior da página aberta;
-                        // Abas inativas (z-7) ficam encaixadas POR TRÁS da capa/pilha lateral do livro (z-8)!
-                        zIndex: isActive ? 22 : 7,
+                        width: tab.activeWidth,
+                        right: '95.1%',
+                        zIndex: isActive ? 24 : 18,
                         perspective: '800px',
-                        filter: isActive
-                          ? 'drop-shadow(-5px 7px 9px rgba(0, 0, 0, 0.72))'
-                          : 'drop-shadow(-3px 5px 7px rgba(0, 0, 0, 0.7))',
-                        // Aba ativa dissolve somente sobre o pergaminho claro da página aberta (90% -> 100%)
-                        ...(isActive
-                          ? {
-                              WebkitMaskImage:
-                                'linear-gradient(to right, #000 0%, #000 90%, transparent 100%)',
-                              maskImage:
-                                'linear-gradient(to right, #000 0%, #000 90%, transparent 100%)',
-                            }
-                          : {}),
-                      }}
-                      initial={false}
-                      animate={{
-                        width: targetWidth,
-                        right: targetRight,
-                        y: turnSeq > 0 && !isActive ? [0, ripplePhase * 2.1, -ripplePhase * 1.1, ripplePhase * 0.4, 0] : 0,
-                      }}
-                      transition={{
-                        width: { type: 'spring', stiffness: 350, damping: 29, mass: 0.8 },
-                        right: { type: 'spring', stiffness: 350, damping: 29, mass: 0.8 },
-                        y: { duration: 0.78, times: [0, 0.25, 0.55, 0.8, 1], ease: 'easeInOut' },
+                        filter: 'drop-shadow(-3px 4px 5px rgba(0, 0, 0, 0.74))',
+                        WebkitMaskImage: isActive
+                          ? 'linear-gradient(to right, #000 0%, #000 84%, transparent 100%)'
+                          : 'linear-gradient(to right, #000 0%, #000 80%, rgba(0,0,0,0.4) 90%, transparent 98%)',
+                        maskImage: isActive
+                          ? 'linear-gradient(to right, #000 0%, #000 84%, transparent 100%)'
+                          : 'linear-gradient(to right, #000 0%, #000 80%, rgba(0,0,0,0.4) 90%, transparent 98%)',
                       }}
                     >
                       <motion.button
@@ -661,47 +770,44 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
                         onKeyDown={(e) => handleTabNavKeyDown(e, idx)}
                         initial={false}
                         animate={{
-                          x: isActive ? -2 : 0,
-                          rotateY: isActive ? -3.5 : 0,
+                          x: isActive ? -5 : 13,
+                          rotateY: isActive ? -2 : 0,
                           rotateZ: 0,
                         }}
                         whileHover={{
-                          x: isActive ? -6 : -13,
-                          rotateY: isActive ? -6 : -14,
+                          x: isActive ? -10 : 1,
+                          rotateY: isActive ? -4 : -7,
                           rotateZ: tab.hoverTiltDeg,
-                          filter: isActive ? 'brightness(1.05)' : 'brightness(0.98) saturate(1.05)',
                         }}
                         whileTap={{
-                          scale: 0.975,
-                          x: -2,
-                          rotateY: -2,
+                          scale: 0.98,
+                          x: isActive ? -3 : 7,
                         }}
-                        transition={{ type: 'spring', stiffness: 390, damping: 24, mass: 0.7 }}
+                        transition={{ type: 'spring', stiffness: 460, damping: 32, mass: 0.6 }}
                         className="pointer-events-auto relative h-full w-full flex items-center justify-center cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#c79d58]"
                         style={{
                           transformOrigin: 'right center',
+                          willChange: 'transform',
                           clipPath: `url(#grimoire-tab-clip-${tab.id})`,
-                          backgroundColor: isActive ? '#ecd9b7' : '#c6a473',
+                          backgroundColor: isActive ? '#efe0bf' : '#c8a979',
                           backgroundImage: 'url(./textures/tab-vellum.jpg)',
                           backgroundSize: 'cover',
                           backgroundPosition: 'center',
-                          backgroundBlendMode: isActive ? 'normal' : 'multiply',
-                          filter: isActive ? 'brightness(1.04)' : 'brightness(0.84) saturate(1.06)',
                         }}
                         title={`Ir para ${tab.label.replace('\n', ' ')}`}
                       >
-                        {/* Sombreamento orgânico de profundidade entre as folhas & dobra de página */}
+                        {/* Dobra/encaixe realista onde o marca-página entra entre as folhas */}
                         <span
-                          className="pointer-events-none absolute inset-0"
+                          className="pointer-events-none absolute inset-0 transition-opacity duration-150"
                           style={{
                             background: isActive
-                              ? 'linear-gradient(to left, rgba(255,248,232,0.10) 0%, rgba(255,246,225,0.22) 28%, transparent 65%, rgba(42,26,12,0.16) 100%)'
-                              : 'linear-gradient(to left, rgba(16,8,3,0.74) 0%, rgba(32,18,8,0.34) 22%, transparent 56%, rgba(28,17,8,0.26) 100%)',
+                              ? 'linear-gradient(to left, rgba(46,28,12,0.20) 0%, rgba(255,248,230,0.22) 22%, transparent 65%, rgba(36,22,10,0.10) 100%)'
+                              : 'linear-gradient(to left, rgba(16,8,3,0.72) 0%, rgba(42,24,10,0.44) 22%, rgba(92,58,24,0.22) 55%, rgba(68,42,18,0.26) 100%)',
                           }}
                           aria-hidden="true"
                         />
 
-                        {/* Traço artesanal em tinta preta suavizada acompanhando recorte e entalhes */}
+                        {/* Contorno externo e filetes internos de marca-página */}
                         <svg
                           viewBox="0 0 100 100"
                           preserveAspectRatio="none"
@@ -711,38 +817,48 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
                           <path
                             d={tab.highlightD}
                             fill="none"
-                            stroke="rgba(255,248,230,0.45)"
-                            strokeWidth="2.2"
-                            strokeLinecap="round"
+                            stroke={isActive ? 'var(--ink-accent)' : 'var(--ink-border-soft)'}
+                            strokeWidth={isActive ? '1.35' : '0.95'}
+                            strokeOpacity={isActive ? 0.8 : 0.65}
                             vectorEffect="non-scaling-stroke"
                           />
                           <path
                             d={tab.inkStrokeD}
                             fill="none"
-                            stroke={isActive ? 'rgba(38,24,12,0.88)' : 'rgba(34,21,10,0.84)'}
-                            strokeWidth={isActive ? '1.6' : '1.35'}
+                            stroke={isActive ? 'var(--ink-border)' : 'var(--ink-border)'}
+                            strokeWidth={isActive ? '1.6' : '1.25'}
+                            strokeOpacity={isActive ? 0.95 : 0.8}
                             strokeLinecap="round"
                             strokeLinejoin="round"
                             vectorEffect="non-scaling-stroke"
                           />
                         </svg>
 
-                        {/* Rótulo caligráfico centralizado na faixa visível fora da encadernação */}
+                        {/* Rótulo caligráfico legível na faixa visível do marca-página */}
                         <span
-                          className={`relative z-10 font-calligraphy text-[#181009] leading-[1.12] text-center whitespace-pre-line select-none ${
+                          className={`relative z-10 font-calligraphy leading-[1.08] text-center whitespace-pre-line select-none ${
+                            tab.vertical ? 'tab-vertical-text text-[14.5px] xl:text-[16px]' : 'text-[14.5px] xl:text-[16px]'
+                          } ${
+                            isActive
+                              ? 'font-bold text-[var(--ink-accent)]'
+                              : 'font-semibold text-[#1c130b] opacity-90'
+                          }`}
+                          style={
                             tab.vertical
-                              ? 'tab-vertical-text text-[15px] tracking-wide'
-                              : 'text-[14.5px] xl:text-[16.5px]'
-                          } ${isActive ? 'font-bold' : 'font-semibold opacity-90'}`}
-                          style={{
-                            paddingLeft: tab.vertical ? '6px' : '12px',
-                            paddingRight: isActive ? '62px' : '18px',
-                          }}
+                              ? {
+                                  paddingLeft: isActive ? '44px' : '42px',
+                                  paddingRight: '8px',
+                                }
+                              : {
+                                  paddingLeft: '14px',
+                                  paddingRight: isActive ? '54px' : '48px',
+                                }
+                          }
                         >
                           {tab.label}
                         </span>
                       </motion.button>
-                    </motion.div>
+                    </div>
                   );
                 })}
               </motion.nav>
@@ -783,7 +899,7 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
                       times: [0, 0.28, 0.56],
                       ease: [0.22, 1, 0.36, 1],
                     }}
-                    className="relative z-20 lg:z-[12] mobile-vellum-surface rounded-lg border-[6px] border-[#24170d] p-3 shadow-2xl lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none lg:bg-none lg:absolute lg:top-[3.6%] lg:bottom-[4.4%] lg:left-[4.2%] lg:right-[4.2%]"
+                    className="relative z-20 lg:z-[12] flex-1 lg:flex-none mobile-vellum-surface border-l-[6px] border-r-[3px] border-[#24170d] px-1.5 pt-1 pb-[84px] shadow-[inset_10px_0_18px_-10px_rgba(24,13,5,0.45)] lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none lg:bg-none lg:absolute lg:top-[3.6%] lg:bottom-[4.4%] lg:left-[4.2%] lg:right-[4.2%]"
                   >
                     {children}
 
@@ -797,7 +913,7 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
                       }}
                       initial={{ opacity: 1 }}
                       animate={{ opacity: [1, 1, 0] }}
-                      transition={{ duration: 1.6, times: [0, 0.78, 1], ease: [0.22, 1, 0.36, 1] }}
+                      transition={{ duration: 1.18, times: [0, 0.74, 1], ease: [0.22, 1, 0.36, 1] }}
                     >
                       <FlyleafPaperVisual
                         side="back"
@@ -816,7 +932,7 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
                       }}
                       initial={{ opacity: 1 }}
                       animate={{ opacity: [1, 1, 0] }}
-                      transition={{ duration: 1.04, times: [0, 0.8, 1], ease: [0.22, 1, 0.36, 1] }}
+                      transition={{ duration: 0.76, times: [0, 0.72, 1], ease: [0.22, 1, 0.36, 1] }}
                     >
                       <FlyleafPaperVisual
                         side="front"
@@ -826,9 +942,27 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
                     </motion.div>
                   </motion.div>
                 ) : (
-                  <div className="relative z-20 lg:z-auto mobile-vellum-surface rounded-lg border-[6px] border-[#24170d] p-3 shadow-2xl lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none lg:bg-none lg:absolute lg:top-[3.6%] lg:bottom-[4.4%] lg:left-[4.2%] lg:right-[4.2%]">
+                  <div
+                    className="relative z-20 lg:z-auto flex-1 lg:flex-none mobile-vellum-surface border-l-[6px] border-r-[3px] border-[#24170d] px-1.5 pt-1 pb-[84px] shadow-[inset_10px_0_18px_-10px_rgba(24,13,5,0.45)] lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none lg:bg-none lg:absolute lg:top-[3.6%] lg:bottom-[4.4%] lg:left-[4.2%] lg:right-[4.2%]"
+                  >
                     {children}
+                    {pageToneOverlayStyle && (
+                      <div
+                        className="no-print pointer-events-none lg:hidden absolute inset-0 z-[21]"
+                        style={pageToneOverlayStyle}
+                      />
+                    )}
+                    {isGothic && (
+                      <div className="no-print pointer-events-none lg:hidden absolute inset-0 z-[22] bg-[#160d06]/18 mix-blend-multiply" />
+                    )}
                   </div>
+                )}
+
+                {pageToneOverlayStyle && (
+                  <div
+                    className="no-print pointer-events-none hidden lg:block absolute inset-[3.6%_4.2%_4.4%_4.2%] z-[21]"
+                    style={pageToneOverlayStyle}
+                  />
                 )}
 
                 {/* Penumbra quente do modo noturno aplicada só como película para jamais achatar preserve-3d */}
@@ -868,7 +1002,9 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
                   }}
                   transition={{ type: 'spring', stiffness: 320, damping: 38, mass: 0.9 }}
                 >
-                  <LeatherCoverFace characterName={characterName} />
+                  <LeatherCoverFace
+                characterName={characterName}
+              />
                 </motion.div>
 
                 {/* Área de clique/hover estacionária (não encolhe na inclinação nem dispara flicker na borda) */}
@@ -961,7 +1097,9 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
                       opacity: { duration: 0.5, times: [0, 0.7, 1], ease: 'easeOut' },
                     }}
                   >
-                    <LeatherCoverFace characterName={characterName} />
+                    <LeatherCoverFace
+                characterName={characterName}
+              />
                   </motion.div>
                 </div>
               </motion.div>
@@ -1032,7 +1170,9 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
                       transform: 'rotateY(0deg) translateZ(0.4px)',
                     }}
                   >
-                    <LeatherCoverFace characterName={characterName} />
+                    <LeatherCoverFace
+                characterName={characterName}
+              />
                   </div>
 
                   {/* Verso Interno da Capa dissolvendo suavemente antes das folhas pousarem */}
@@ -1056,8 +1196,93 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = ({
               </div>
             )}
           </motion.div>
+
+          {/* DOCA INFERIOR DE MARCA-PÁGINAS EM PERGAMINHO & COURO (< lg) */}
+          {!isClosed && (
+            <nav
+              aria-label="Navegação Mobile do Grimório"
+              role="tablist"
+              className="no-print fixed bottom-0 inset-x-0 z-40 lg:hidden border-t border-[#c29b59]/35 px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] shadow-[0_-10px_28px_rgba(0,0,0,0.82)]"
+              style={{
+                backgroundColor: '#181009',
+                backgroundImage:
+                  'linear-gradient(180deg, rgba(35,21,11,0.96) 0%, rgba(18,11,6,0.99) 100%)',
+              }}
+            >
+              <div className="mx-auto grid max-w-[540px] grid-cols-5 gap-1">
+                {MOBILE_NAV_ITEMS.map(({ id, shortLabel, Icon }) => {
+                  const isActive = activeTab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => onTabChange(id)}
+                      style={
+                        isActive
+                          ? {
+                              backgroundColor: '#efe0bf',
+                              backgroundImage: 'url(./textures/tab-vellum.jpg)',
+                              backgroundSize: 'cover',
+                              borderColor: 'var(--ink-border)',
+                            }
+                          : undefined
+                      }
+                      className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-t-sm transition-all duration-150 cursor-pointer ${
+                        isActive
+                          ? '-translate-y-1 border-t-2 border-x text-[var(--ink-accent)] shadow-[0_-4px_12px_rgba(0,0,0,0.45)]'
+                          : 'text-[#cdb995]/80 hover:text-[#f0dec0] active:scale-95'
+                      }`}
+                    >
+                      <Icon
+                        className={`h-[17px] w-[17px] ${
+                          isActive ? 'stroke-[2.2]' : 'stroke-[1.6] opacity-85'
+                        }`}
+                      />
+                      <span
+                        className={`font-serif text-[10.5px] leading-none tracking-tight ${
+                          isActive ? 'font-bold italic' : 'font-normal'
+                        }`}
+                      >
+                        {shortLabel}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </nav>
+          )}
         </div>
+      )}
+
+      {isClosed && onOpenLegal && (
+        <footer className="no-print relative z-30 mt-3 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-3 text-center font-serif italic text-[11px] text-[#9b8870]/85">
+          <button
+            type="button"
+            onClick={() => onOpenLegal('license')}
+            className="underline hover:text-[#e5d2af] cursor-pointer transition-colors"
+          >
+            Licença
+          </button>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => onOpenLegal('privacy')}
+            className="underline hover:text-[#e5d2af] cursor-pointer transition-colors"
+          >
+            Privacidade
+          </button>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => onOpenLegal('terms')}
+            className="underline hover:text-[#e5d2af] cursor-pointer transition-colors"
+          >
+            Termos
+          </button>
+        </footer>
       )}
     </div>
   );
-};
+});
