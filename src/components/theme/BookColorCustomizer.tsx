@@ -1,5 +1,5 @@
-import React from 'react';
-import { Check, Moon, RotateCcw, Sun } from 'lucide-react';
+import React, { useState } from 'react';
+import { Check } from 'lucide-react';
 import type { BookThemeConfig, ThemeMode } from '../../types/dnd';
 import { DEFAULT_BOOK_THEME } from '../../constants/defaultSheet';
 import { INK_ACCENT_PRESETS } from '../../constants/srd2024Data';
@@ -11,17 +11,55 @@ interface BookColorCustomizerProps {
   onChange: (nextTheme: BookThemeConfig) => void;
 }
 
+function normalizeHexInput(raw: string): string | null {
+  const cleaned = raw.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+    return `#${cleaned.toLowerCase()}`;
+  }
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    const [r, g, b] = cleaned.toLowerCase().split('');
+    return `#${r}${r}${g}${g}${b}${b}`;
+  }
+  return null;
+}
+
 export const BookColorCustomizer: React.FC<BookColorCustomizerProps> = ({
   bookTheme,
-  theme = 'editorial-light',
-  onToggleTheme,
   onChange,
 }) => {
+  const [hexDraft, setHexDraft] = useState(bookTheme.accentColor.toUpperCase());
+  const [isEditingHex, setIsEditingHex] = useState(false);
+
   const handleSelectAccent = (accentColor: string) => {
+    setHexDraft(accentColor.toUpperCase());
     onChange({
       ...DEFAULT_BOOK_THEME,
       accentColor,
     });
+  };
+
+  const handleHexChange = (value: string) => {
+    const sanitized = value.replace(/[^#0-9a-fA-F]/g, '').slice(0, 7);
+    const formatted = sanitized.startsWith('#') ? sanitized : `#${sanitized}`;
+    setHexDraft(formatted.toUpperCase());
+
+    const sixDigit = formatted.replace(/^#/, '');
+    if (/^[0-9a-fA-F]{6}$/.test(sixDigit)) {
+      onChange({
+        ...DEFAULT_BOOK_THEME,
+        accentColor: `#${sixDigit.toLowerCase()}`,
+      });
+    }
+  };
+
+  const commitHex = () => {
+    setIsEditingHex(false);
+    const normalized = normalizeHexInput(hexDraft);
+    if (normalized) {
+      handleSelectAccent(normalized);
+    } else {
+      setHexDraft(bookTheme.accentColor.toUpperCase());
+    }
   };
 
   return (
@@ -76,43 +114,49 @@ export const BookColorCustomizer: React.FC<BookColorCustomizerProps> = ({
             />
           </label>
         </div>
-      </div>
 
-      {/* Iluminação e Padrão */}
-      <div className="flex items-center justify-between border-t border-[#3a2819]/25 pt-2 text-[11px] italic">
-        {onToggleTheme ? (
-          <button
-            type="button"
-            onClick={() =>
-              onToggleTheme(theme === 'editorial-light' ? 'gothic-dark' : 'editorial-light')
-            }
-            className="inline-flex items-center gap-1 text-[#3b2816] hover:text-[var(--ink-accent)] cursor-pointer transition-colors"
+        {/* Código HEX manual (#000000) */}
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <label
+            htmlFor="book-accent-hex-input"
+            className="font-serif italic text-[11px] text-[#5c462e]"
           >
-            {theme === 'editorial-light' ? (
-              <>
-                <Moon className="h-3 w-3" />
-                <span>Luz Noturna</span>
-              </>
-            ) : (
-              <>
-                <Sun className="h-3 w-3" />
-                <span>Luz Clássica</span>
-              </>
-            )}
-          </button>
-        ) : (
-          <span />
-        )}
-
-        <button
-          type="button"
-          onClick={() => onChange({ ...DEFAULT_BOOK_THEME })}
-          className="inline-flex items-center gap-1 text-[#5c462e] hover:text-[var(--ink-accent)] cursor-pointer transition-colors"
-          title="Restaurar padrão"
-        >
-          <RotateCcw className="h-3 w-3" />
-          <span>Padrão</span>
-        </button>
+            Código HEX
+          </label>
+          <div className="flex items-center gap-1.5">
+            <span
+              className="h-3.5 w-3.5 rounded-full border border-[#3a2819]/60 shrink-0"
+              style={{ backgroundColor: bookTheme.accentColor }}
+              aria-hidden="true"
+            />
+            <input
+              id="book-accent-hex-input"
+              type="text"
+              inputMode="text"
+              spellCheck={false}
+              maxLength={7}
+              value={isEditingHex ? hexDraft : bookTheme.accentColor.toUpperCase()}
+              onFocus={() => {
+                setIsEditingHex(true);
+                setHexDraft(bookTheme.accentColor.toUpperCase());
+              }}
+              onChange={(e) => handleHexChange(e.target.value)}
+              onBlur={commitHex}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  (e.currentTarget as HTMLInputElement).blur();
+                } else if (e.key === 'Escape') {
+                  setIsEditingHex(false);
+                  setHexDraft(bookTheme.accentColor.toUpperCase());
+                  (e.currentTarget as HTMLInputElement).blur();
+                }
+              }}
+              placeholder="#7A1818"
+              aria-label="Código hexadecimal da cor"
+              className="w-[78px] bg-transparent border-b border-[var(--ink-border-soft)] hover:border-[var(--ink-accent)] focus:border-[var(--ink-accent)] text-center font-mono text-xs font-semibold tracking-wider text-[#181009] uppercase focus:outline-none"
+            />
+          </div>
+        </div>
       </div>
     </div>
   );

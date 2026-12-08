@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Backpack,
   BookOpen,
+  ChevronDown,
+  ChevronUp,
   Download,
   Palette,
+  ScrollText,
   Shield,
   Sparkles,
   Swords,
@@ -13,6 +16,7 @@ import {
 import type { ActiveTab, PageTone, ThemeMode } from '../../types/dnd';
 import type { LegalTabId } from '../legal/LegalInfoModal';
 import type { GrimoireBookActions } from '../common/GrimoireColophonControls';
+import { BaroqueCorner } from '../common/GrimoireIcons';
 
 interface GrimoireFrameProps {
   activeTab: ActiveTab;
@@ -32,6 +36,67 @@ interface GrimoireFrameProps {
   onOpenLegal?: (tab?: LegalTabId) => void;
   children: React.ReactNode;
 }
+
+const MobilePullTab: React.FC<{
+  direction: 'down' | 'up';
+  onClick: () => void;
+  ariaLabel: string;
+  className?: string;
+}> = ({ direction, onClick, ariaLabel, className = '' }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-label={ariaLabel}
+    aria-expanded={direction === 'up'}
+    className={`group relative flex items-center justify-center w-[76px] h-[24px] cursor-pointer active:scale-95 transition-transform focus:outline-none ${className}`}
+    style={{
+      filter: 'drop-shadow(0 3px 6px rgba(18, 10, 4, 0.45))',
+    }}
+  >
+    {/* Corpo em pergaminho com recorte em ponta de fita/brasão */}
+    <span
+      className="pointer-events-none absolute inset-0"
+      style={{
+        clipPath: 'polygon(0% 0%, 100% 0%, 92% 72%, 50% 100%, 8% 72%)',
+        backgroundColor: '#ead8b7',
+        backgroundImage: 'url(./textures/tab-vellum.jpg)',
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+      }}
+    />
+    {/* Contorno duplo artesanal e ornamentos laterais */}
+    <svg
+      viewBox="0 0 76 24"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+      aria-hidden="true"
+    >
+      <path
+        d="M 1 0.5 L 7 17 L 38 23.2 L 69 17 L 75 0.5"
+        fill="none"
+        stroke="var(--ink-border)"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M 4.5 1 L 9.5 15 L 38 20.4 L 66.5 15 L 71.5 1"
+        fill="none"
+        stroke="var(--ink-border-soft)"
+        strokeWidth="0.85"
+        strokeLinejoin="round"
+      />
+      {/* Pequenos losangos ornamentais ladeando a seta */}
+      <path d="M 18 9.5 L 20.5 7.5 L 23 9.5 L 20.5 11.5 Z" fill="var(--ink-accent)" opacity="0.65" />
+      <path d="M 53 9.5 L 55.5 7.5 L 58 9.5 L 55.5 11.5 Z" fill="var(--ink-accent)" opacity="0.65" />
+    </svg>
+    <span className="relative z-10 -mt-0.5 text-[var(--ink-accent)] transition-transform duration-150 group-hover:translate-y-[1px]">
+      {direction === 'down' ? (
+        <ChevronDown className="h-3.5 w-3.5 stroke-[2.3]" />
+      ) : (
+        <ChevronUp className="h-3.5 w-3.5 stroke-[2.3]" />
+      )}
+    </span>
+  </button>
+);
 
 const MOBILE_NAV_ITEMS: Array<{
   id: ActiveTab;
@@ -472,6 +537,7 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = React.memo(({
     }
   })();
   const [isCoverHovered, setIsCoverHovered] = useState(false);
+  const [isMobileHeaderOpen, setIsMobileHeaderOpen] = useState(false);
   const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
   );
@@ -555,7 +621,7 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = React.memo(({
           'radial-gradient(ellipse at 52% 52%, rgba(38, 25, 14, 0.32) 0%, rgba(11, 8, 6, 0.94) 72%, #060403 100%), url(./textures/wood-desk.jpg)',
         backgroundSize: 'cover',
         backgroundPosition: 'center',
-        ['--mobile-vellum-bg' as string]: 'url(./textures/page-right-vellum.jpg)',
+        ['--mobile-vellum-bg' as string]: 'url(./textures/mobile-folio-vellum.jpg)',
       }}
     >
       {/* Escurecimento sutil da mesa para contraste com o couro */}
@@ -614,75 +680,157 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = React.memo(({
       {/* Palco Central do Grimório (Capa Fechada no Desktop -> Abertura 3D -> Livro Aberto + Abas) */}
       {!(isClosed && !isDesktopViewport) && (
         <div className="relative z-10 w-full max-w-[1360px] lg:pl-[104px] flex-1 lg:flex-none flex flex-col">
-          {/* CABEÇALHO DE COURO DO CÓDICE DE BOLSO (< lg) */}
+          {/* MENU RETRÁTIL SUPERIOR EM PERGAMINHO ORNAMENTADO (< lg) */}
           {!isClosed && (
-            <header
-              className="no-print sticky top-0 z-40 flex lg:hidden items-center justify-between gap-2 px-3 py-2 border-b border-[#c29b59]/30 shadow-[0_6px_18px_rgba(0,0,0,0.65)]"
-              style={{
-                backgroundColor: '#1a110a',
-                backgroundImage:
-                  'linear-gradient(180deg, rgba(46,28,15,0.88) 0%, rgba(23,14,8,0.97) 100%)',
-              }}
-            >
-              <div className="min-w-0 flex items-center gap-2.5">
-                {onReturnToCover && (
-                  <button
-                    type="button"
-                    onClick={onReturnToCover}
-                    aria-label="Voltar para a capa do grimório"
-                    title="Capa do Códice"
-                    className="shrink-0 h-8 w-8 rounded-xs border border-[#c29b59]/35 bg-[#2a1a0e]/80 flex items-center justify-center text-[#d8ba84] active:scale-95 transition-transform cursor-pointer"
-                  >
-                    <BookOpen className="h-4 w-4" />
-                  </button>
-                )}
-                <div className="min-w-0">
-                  <div className="truncate font-calligraphy text-[18px] leading-tight text-[#f0dec0] tracking-wide">
-                    {characterName?.trim() || 'Códice do Aventureiro'}
-                  </div>
-                  {characterSubtitle && (
-                    <div className="truncate font-serif italic text-[10.5px] leading-none text-[#c5ac84]/85 mt-0.5">
-                      {characterSubtitle}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {bookActions && (
-                <div className="shrink-0 flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={bookActions.onOpenSheetDrawer}
-                    aria-label="Gerenciar fichas"
-                    title="Fichas, Importar e PDF"
-                    className="inline-flex items-center gap-1 h-8 px-2 rounded-xs border border-[#c29b59]/30 bg-[#2a1a0e]/75 text-[#e6d0a7] font-serif italic text-[11px] active:scale-95 transition-transform cursor-pointer"
-                  >
-                    <BookOpen className="h-3.5 w-3.5 text-[#cfa862]" />
-                    <span>{bookActions.sheetCount}</span>
-                  </button>
-                  {bookActions.onOpenColors && (
-                    <button
-                      type="button"
-                      onClick={bookActions.onOpenColors}
-                      aria-label="Cores e aparência"
-                      title="Cores e Luz Noturna"
-                      className="h-8 w-8 rounded-xs border border-[#c29b59]/30 bg-[#2a1a0e]/75 flex items-center justify-center text-[#e6d0a7] active:scale-95 transition-transform cursor-pointer"
-                    >
-                      <Palette className="h-3.5 w-3.5 text-[#cfa862]" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={bookActions.onExportJson}
-                    aria-label="Salvar ficha em arquivo JSON"
-                    title="Salvar JSON"
-                    className="h-8 w-8 rounded-xs border border-[#c29b59]/30 bg-[#2a1a0e]/75 flex items-center justify-center text-[#e6d0a7] active:scale-95 transition-transform cursor-pointer"
-                  >
-                    <Download className="h-3.5 w-3.5 text-[#cfa862]" />
-                  </button>
+            <>
+              {/* Lingueta ornamentada fixa no topo para abrir o menu sem ocupar a tela */}
+              {!isMobileHeaderOpen && (
+                <div className="no-print fixed top-0 left-1/2 -translate-x-1/2 z-40 flex lg:hidden">
+                  <MobilePullTab
+                    direction="down"
+                    onClick={() => setIsMobileHeaderOpen(true)}
+                    ariaLabel="Abrir menu superior do grimório"
+                  />
                 </div>
               )}
-            </header>
+
+              <AnimatePresence>
+                {isMobileHeaderOpen && (
+                  <>
+                    <motion.div
+                      key="mobile-header-backdrop"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.16 }}
+                      onClick={() => setIsMobileHeaderOpen(false)}
+                      className="no-print fixed inset-0 z-40 lg:hidden bg-black/40"
+                    />
+                    <motion.header
+                      key="mobile-header-bar"
+                      initial={{ y: '-100%', opacity: 0.9 }}
+                      animate={{ y: 0, opacity: 1 }}
+                      exit={{ y: '-100%', opacity: 0.9 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 34, mass: 0.72 }}
+                      className="no-print fixed top-0 inset-x-0 z-50 lg:hidden border-b-2 border-[var(--ink-border)] shadow-[0_14px_36px_rgba(0,0,0,0.78)] text-[#1c1209]"
+                      style={{
+                        backgroundColor: '#e9d8b6',
+                        backgroundImage: 'url(./textures/tab-vellum.jpg)',
+                        backgroundSize: 'cover',
+                        backgroundPosition: 'center',
+                      }}
+                    >
+                      {/* Moldura interna e cantoneiras barrocas */}
+                      <div className="pointer-events-none absolute inset-[4px] border border-[var(--ink-border-soft)]" />
+                      <BaroqueCorner
+                        position="top-left"
+                        size={20}
+                        className="absolute top-0.5 left-0.5 opacity-80 text-[var(--ink-border)]"
+                      />
+                      <BaroqueCorner
+                        position="top-right"
+                        size={20}
+                        className="absolute top-0.5 right-0.5 opacity-80 text-[var(--ink-border)]"
+                      />
+                      <BaroqueCorner
+                        position="bottom-left"
+                        size={20}
+                        className="absolute bottom-0.5 left-0.5 opacity-80 text-[var(--ink-border)]"
+                      />
+                      <BaroqueCorner
+                        position="bottom-right"
+                        size={20}
+                        className="absolute bottom-0.5 right-0.5 opacity-80 text-[var(--ink-border)]"
+                      />
+
+                      <div className="relative z-10 px-4 pt-2.5 pb-2 ink-multiply">
+                        {/* Identidade centralizada em caligrafia */}
+                        <div className="text-center pb-2 border-b border-[var(--ink-border-soft)]/70">
+                          <div className="truncate font-calligraphy text-[21px] leading-tight text-[var(--ink-accent)] tracking-wide">
+                            {characterName?.trim() || 'Códice do Aventureiro'}
+                          </div>
+                          {characterSubtitle && (
+                            <div className="truncate font-serif italic text-[11px] leading-tight text-[#5c462e] mt-0.5">
+                              {characterSubtitle}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Ações claras em faixa manuscrita */}
+                        <div className="grid grid-cols-4 divide-x divide-[var(--ink-border-soft)]/50 pt-1.5">
+                          {onReturnToCover && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsMobileHeaderOpen(false);
+                                onReturnToCover();
+                              }}
+                              className="flex flex-col items-center justify-center gap-0.5 py-1 text-[#3b2816] hover:text-[var(--ink-accent)] active:scale-95 transition-all cursor-pointer"
+                            >
+                              <BookOpen className="h-4 w-4 text-[var(--ink-accent)]" />
+                              <span className="font-serif italic text-[11px] font-semibold">Capa</span>
+                            </button>
+                          )}
+
+                          {bookActions && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsMobileHeaderOpen(false);
+                                bookActions.onOpenSheetDrawer();
+                              }}
+                              className="flex flex-col items-center justify-center gap-0.5 py-1 text-[#3b2816] hover:text-[var(--ink-accent)] active:scale-95 transition-all cursor-pointer"
+                            >
+                              <ScrollText className="h-4 w-4 text-[var(--ink-accent)]" />
+                              <span className="font-serif italic text-[11px] font-semibold">
+                                Fichas ({bookActions.sheetCount})
+                              </span>
+                            </button>
+                          )}
+
+                          {bookActions?.onOpenColors && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsMobileHeaderOpen(false);
+                                bookActions.onOpenColors?.();
+                              }}
+                              className="flex flex-col items-center justify-center gap-0.5 py-1 text-[#3b2816] hover:text-[var(--ink-accent)] active:scale-95 transition-all cursor-pointer"
+                            >
+                              <Palette className="h-4 w-4 text-[var(--ink-accent)]" />
+                              <span className="font-serif italic text-[11px] font-semibold">Cores</span>
+                            </button>
+                          )}
+
+                          {bookActions && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsMobileHeaderOpen(false);
+                                bookActions.onExportJson();
+                              }}
+                              className="flex flex-col items-center justify-center gap-0.5 py-1 text-[#3b2816] hover:text-[var(--ink-accent)] active:scale-95 transition-all cursor-pointer"
+                            >
+                              <Download className="h-4 w-4 text-[var(--ink-accent)]" />
+                              <span className="font-serif italic text-[11px] font-semibold">Salvar</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Lingueta inferior ornamentada para recolher */}
+                      <div className="absolute left-1/2 -translate-x-1/2 -bottom-[24px] flex">
+                        <MobilePullTab
+                          direction="up"
+                          onClick={() => setIsMobileHeaderOpen(false)}
+                          ariaLabel="Recolher menu superior"
+                        />
+                      </div>
+                    </motion.header>
+                  </>
+                )}
+              </AnimatePresence>
+            </>
           )}
 
           {/* O LIVRO FÍSICO ABERTO / FECHADO (1328 x 732 NO DESKTOP — FÓLIO DE BOLSO NO MOBILE) */}
@@ -899,7 +1047,7 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = React.memo(({
                       times: [0, 0.28, 0.56],
                       ease: [0.22, 1, 0.36, 1],
                     }}
-                    className="relative z-20 lg:z-[12] flex-1 lg:flex-none mobile-vellum-surface border-l-[6px] border-r-[3px] border-[#24170d] px-1.5 pt-1 pb-[84px] shadow-[inset_10px_0_18px_-10px_rgba(24,13,5,0.45)] lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none lg:bg-none lg:absolute lg:top-[3.6%] lg:bottom-[4.4%] lg:left-[4.2%] lg:right-[4.2%]"
+                    className="relative z-20 lg:z-[12] flex-1 lg:flex-none mobile-vellum-surface border-t-[3px] border-l-[6px] border-r-[3px] border-[#24170d] px-1.5 pt-5 pb-[84px] shadow-[inset_10px_0_18px_-10px_rgba(24,13,5,0.45)] lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none lg:bg-none lg:absolute lg:top-[3.6%] lg:bottom-[4.4%] lg:left-[4.2%] lg:right-[4.2%]"
                   >
                     {children}
 
@@ -943,7 +1091,7 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = React.memo(({
                   </motion.div>
                 ) : (
                   <div
-                    className="relative z-20 lg:z-auto flex-1 lg:flex-none mobile-vellum-surface border-l-[6px] border-r-[3px] border-[#24170d] px-1.5 pt-1 pb-[84px] shadow-[inset_10px_0_18px_-10px_rgba(24,13,5,0.45)] lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none lg:bg-none lg:absolute lg:top-[3.6%] lg:bottom-[4.4%] lg:left-[4.2%] lg:right-[4.2%]"
+                    className="relative z-20 lg:z-auto flex-1 lg:flex-none mobile-vellum-surface border-t-[3px] border-l-[6px] border-r-[3px] border-[#24170d] px-1.5 pt-5 pb-[84px] shadow-[inset_10px_0_18px_-10px_rgba(24,13,5,0.45)] lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none lg:bg-none lg:absolute lg:top-[3.6%] lg:bottom-[4.4%] lg:left-[4.2%] lg:right-[4.2%]"
                   >
                     {children}
                     {pageToneOverlayStyle && (
@@ -1197,19 +1345,33 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = React.memo(({
             )}
           </motion.div>
 
-          {/* DOCA INFERIOR DE MARCA-PÁGINAS EM PERGAMINHO & COURO (< lg) */}
+          {/* DOCA INFERIOR EM PERGAMINHO ORNAMENTADO & FILIGRANA (< lg) */}
           {!isClosed && (
             <nav
               aria-label="Navegação Mobile do Grimório"
               role="tablist"
-              className="no-print fixed bottom-0 inset-x-0 z-40 lg:hidden border-t border-[#c29b59]/35 px-1.5 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] shadow-[0_-10px_28px_rgba(0,0,0,0.82)]"
+              className="no-print fixed bottom-0 inset-x-0 z-40 lg:hidden border-t-2 border-[var(--ink-border)] px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] shadow-[0_-10px_26px_rgba(18,10,4,0.42)]"
               style={{
-                backgroundColor: '#181009',
-                backgroundImage:
-                  'linear-gradient(180deg, rgba(35,21,11,0.96) 0%, rgba(18,11,6,0.99) 100%)',
+                backgroundColor: '#e8d7b5',
+                backgroundImage: 'url(./textures/tab-vellum.jpg)',
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
               }}
             >
-              <div className="mx-auto grid max-w-[540px] grid-cols-5 gap-1">
+              {/* Filete interno e cantoneiras barrocas na borda superior da doca */}
+              <div className="pointer-events-none absolute inset-x-[4px] top-[3px] bottom-[3px] border border-[var(--ink-border-soft)]/70" />
+              <BaroqueCorner
+                position="top-left"
+                size={16}
+                className="pointer-events-none absolute top-0.5 left-0.5 opacity-75 text-[var(--ink-border)]"
+              />
+              <BaroqueCorner
+                position="top-right"
+                size={16}
+                className="pointer-events-none absolute top-0.5 right-0.5 opacity-75 text-[var(--ink-border)]"
+              />
+
+              <div className="relative z-10 mx-auto grid max-w-[540px] grid-cols-5 gap-1 ink-multiply">
                 {MOBILE_NAV_ITEMS.map(({ id, shortLabel, Icon }) => {
                   const isActive = activeTab === id;
                   return (
@@ -1219,30 +1381,65 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = React.memo(({
                       role="tab"
                       aria-selected={isActive}
                       onClick={() => onTabChange(id)}
+                      className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 transition-all duration-150 cursor-pointer focus:outline-none ${
+                        isActive
+                          ? '-translate-y-1.5 text-[var(--ink-accent)]'
+                          : 'text-[#4c3823] hover:text-[var(--ink-accent)] active:scale-95'
+                      }`}
                       style={
                         isActive
-                          ? {
-                              backgroundColor: '#efe0bf',
-                              backgroundImage: 'url(./textures/tab-vellum.jpg)',
-                              backgroundSize: 'cover',
-                              borderColor: 'var(--ink-border)',
-                            }
+                          ? { filter: 'drop-shadow(0 -3px 6px rgba(18, 10, 4, 0.28))' }
                           : undefined
                       }
-                      className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-t-sm transition-all duration-150 cursor-pointer ${
-                        isActive
-                          ? '-translate-y-1 border-t-2 border-x text-[var(--ink-accent)] shadow-[0_-4px_12px_rgba(0,0,0,0.45)]'
-                          : 'text-[#cdb995]/80 hover:text-[#f0dec0] active:scale-95'
-                      }`}
                     >
+                      {isActive && (
+                        <>
+                          {/* Silhueta em pergaminho claro com ponta ornamental no topo */}
+                          <span
+                            className="pointer-events-none absolute inset-0"
+                            style={{
+                              clipPath: 'polygon(50% 0%, 94% 16%, 100% 100%, 0% 100%, 6% 16%)',
+                              backgroundColor: '#f5ead2',
+                              backgroundImage: 'url(./textures/tab-vellum.jpg)',
+                              backgroundSize: 'cover',
+                              backgroundPosition: 'center',
+                            }}
+                            aria-hidden="true"
+                          />
+                          <svg
+                            viewBox="0 0 100 56"
+                            preserveAspectRatio="none"
+                            className="pointer-events-none absolute inset-0 h-full w-full"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M 1 55 L 6.5 9.5 L 50 1.2 L 93.5 9.5 L 99 55"
+                              fill="none"
+                              stroke="var(--ink-border)"
+                              strokeWidth="1.6"
+                              strokeLinejoin="round"
+                              vectorEffect="non-scaling-stroke"
+                            />
+                            <path
+                              d="M 5 53 L 10 12.5 L 50 5 L 90 12.5 L 95 53"
+                              fill="none"
+                              stroke="var(--ink-border-soft)"
+                              strokeWidth="0.9"
+                              strokeLinejoin="round"
+                              vectorEffect="non-scaling-stroke"
+                            />
+                          </svg>
+                        </>
+                      )}
+
                       <Icon
-                        className={`h-[17px] w-[17px] ${
-                          isActive ? 'stroke-[2.2]' : 'stroke-[1.6] opacity-85'
+                        className={`relative z-10 h-[17px] w-[17px] mt-0.5 ${
+                          isActive ? 'stroke-[2.2]' : 'stroke-[1.65] opacity-85'
                         }`}
                       />
                       <span
-                        className={`font-serif text-[10.5px] leading-none tracking-tight ${
-                          isActive ? 'font-bold italic' : 'font-normal'
+                        className={`relative z-10 font-serif text-[10.5px] leading-none tracking-tight ${
+                          isActive ? 'font-bold italic' : 'italic font-medium'
                         }`}
                       >
                         {shortLabel}

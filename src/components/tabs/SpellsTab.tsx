@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Plus, Trash2, ChevronDown, Moon, Sun, Search, Sparkles } from 'lucide-react';
+import { Plus, Trash2, ChevronDown, Search, Sparkles } from 'lucide-react';
 import type { AbilityName, CharacterSheet, RollResult, Spell } from '../../types/dnd';
 import {
   buildMulticlassSpellSlots,
@@ -8,8 +8,6 @@ import {
   calcProficiencyBonus,
   calcSpellAttackMod,
   calcSpellSaveDC,
-  executeLongRest,
-  executeShortRest,
   formatModifier,
   getPreparedSpellsCap,
 } from '../../utils/dndRules';
@@ -69,9 +67,6 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [onlyPrepared, setOnlyPrepared] = useState(false);
   const [expandedSpellIds, setExpandedSpellIds] = useState<Record<string, boolean>>({});
-  const [isLongResting, setIsLongResting] = useState(false);
-  const [isShortResting, setIsShortResting] = useState(false);
-  const [restShining, setRestShining] = useState(false);
 
   const profBonus = calcProficiencyBonus(sheet.profile.level, sheet.overrideProficiencyBonus);
   const spellDC = calcSpellSaveDC(
@@ -145,35 +140,6 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
         },
       };
     });
-  };
-
-  const handleShortRest = (spendHitDie = false) => {
-    setIsShortResting(true);
-    setRestShining(true);
-    setTimeout(() => setRestShining(false), 1000);
-    setTimeout(() => {
-      const { updatedSheet, healedFromHitDie, spentDieRoll } = executeShortRest(sheet, { spendHitDie });
-      onUpdate(() => updatedSheet);
-      setIsShortResting(false);
-      if (spendHitDie && spentDieRoll !== undefined) {
-        onNotify?.(`Descanso curto: +${healedFromHitDie} PV (Dado ${spentDieRoll}) e pactos restaurados.`);
-      } else {
-        onNotify?.('Descanso curto concluído (espaços marcados como Curto restaurados).');
-      }
-    }, 280);
-  };
-
-  const handleLongRest = () => {
-    setIsLongResting(true);
-    setTimeout(() => {
-      onUpdate((prev) => executeLongRest(prev));
-      setIsLongResting(false);
-      onNotify?.(
-        (sheet.exhaustionLevel || 0) > 0
-          ? 'Descanso longo concluído: PV, espaços, Dados de Vida restaurados e -1 nível de Exaustão.'
-          : 'Descanso longo concluído: PV, espaços de magia e metade dos Dados de Vida restaurados.'
-      );
-    }, 350);
   };
 
   const srdClass = findSrdClassByName(sheet.profile.characterClass);
@@ -276,9 +242,6 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
     return true;
   });
 
-  const hitDice = sheet.hitDice || { total: sheet.profile.level || 0, used: 0, die: 8 };
-  const availableHitDice = Math.max(0, hitDice.total - hitDice.used);
-
   const leftPage = page === 'right' ? null : (
     <div className="relative h-full w-full px-3 sm:px-6 lg:pl-9 lg:pr-8 py-2 sm:py-3 flex flex-col justify-between bg-transparent">
       <BaroqueCorner
@@ -366,45 +329,6 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
           </div>
         </FolioBalloon>
 
-        {/* Selos de Descanso Curto & Longo */}
-        <div className="flex flex-wrap items-center justify-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => handleShortRest(false)}
-            disabled={isShortResting}
-            className="flex items-center gap-1.5 border border-[var(--ink-border-soft)] bg-[#f4e6c8]/45 px-3 py-1 font-serif italic text-xs font-bold text-[#6e460d] hover:text-[var(--ink-accent)] hover:border-[var(--ink-accent)] active:translate-y-[1px] cursor-pointer transition-colors"
-            style={{ boxShadow: 'inset 0 0 0 2px rgba(244, 230, 200, 0.55), inset 0 0 0 3px var(--ink-border-soft)' }}
-            title="Recupera espaços marcados como Curto (ex: Pacto de Bruxo)"
-          >
-            <Sun className={`h-3.5 w-3.5 transition-transform duration-500 ease-out ${isShortResting ? 'rotate-90 scale-115' : ''}`} />
-            <span>Descanso Curto</span>
-          </button>
-
-          {availableHitDice > 0 && (
-            <button
-              type="button"
-              onClick={() => handleShortRest(true)}
-              disabled={isShortResting}
-              className="font-serif italic text-[11px] font-semibold text-[#214b57] hover:underline cursor-pointer transition-colors"
-              title={`Gasta 1 Dado de Vida (1d${hitDice.die}+CON) e conclui Descanso Curto (${availableHitDice} disponíveis)`}
-            >
-              + Curar 1d{hitDice.die}
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={handleLongRest}
-            disabled={isLongResting}
-            className="flex items-center gap-1.5 border border-[var(--ink-border-soft)] bg-[#f4e6c8]/45 px-3 py-1 font-serif italic text-xs font-bold text-[#452466] hover:text-[var(--ink-accent)] hover:border-[var(--ink-accent)] active:translate-y-[1px] cursor-pointer transition-colors"
-            style={{ boxShadow: 'inset 0 0 0 2px rgba(244, 230, 200, 0.55), inset 0 0 0 3px var(--ink-border-soft)' }}
-            title="Restaura PV para o Máximo, todos os espaços de magia, testes de morte e metade dos Dados de Vida"
-          >
-            <Moon className={`h-3.5 w-3.5 transition-transform duration-500 ease-out ${isLongResting ? '-rotate-15 scale-115' : ''}`} />
-            <span>Descanso Longo</span>
-          </button>
-        </div>
-
         {/* Espaços de Magia (1º ao 9º Círculo) em Balão Ornamentado */}
         <FolioBalloon cornerSize={24} insetPx={3} delay={0.08} className="py-2.5 px-4">
           <div className="space-y-2">
@@ -459,8 +383,8 @@ export const SpellsTab: React.FC<SpellsTabProps> = ({
                 <div
                   key={circle}
                   className={`border border-[var(--ink-border-soft)]/70 bg-[#f6ecd4]/28 px-1.5 py-1.5 flex flex-col items-center transition-opacity ${
-                    restShining && total > 0 ? 'animate-rest-shimmer ' : ''
-                  }${total > 0 && available === 0 ? 'opacity-50' : ''}`}
+                    total > 0 && available === 0 ? 'opacity-50' : ''
+                  }`}
                 >
                   <div className="flex items-baseline gap-1">
                     <span className="font-serif italic text-[11.5px] font-bold text-[#181009]">

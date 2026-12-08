@@ -76,10 +76,11 @@ input[type='number'] {
 
 @media (max-width: 1023px) {
   .mobile-vellum-surface {
-    background-color: #e5cfab;
+    background-color: #e6d5b2;
     background-image: var(--mobile-vellum-bg);
-    background-size: cover;
+    background-size: 100% 100%;
     background-position: center;
+    background-repeat: no-repeat;
   }
 }
 

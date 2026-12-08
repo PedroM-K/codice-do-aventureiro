@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Trash2, Plus } from 'lucide-react';
+import { Moon, Plus, Sun, Trash2 } from 'lucide-react';
 import type {
   AbilityName,
   AcFormulaType,
@@ -25,6 +25,8 @@ import {
   formatModifier,
   applyDamageRule,
   applyHealingRule,
+  executeLongRest,
+  executeShortRest,
 } from '../../utils/dndRules';
 import {
   BaroqueCorner,
@@ -49,6 +51,7 @@ interface AttributesAndSkillsTabProps {
   onRollAbility?: (ability: AbilityName, mode?: RollMode) => void;
   onRollSavingThrow?: (ability: AbilityName, mode?: RollMode) => void;
   onRollInitiative?: (mode?: RollMode) => void;
+  onNotify?: (text: string, type?: 'error' | 'info') => void;
 }
 
 const ABILITIES_LIST: Array<{ key: AbilityName; label: string; fullName: string }> = [
@@ -71,6 +74,7 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
   onRollAbility,
   onRollSavingThrow,
   onRollInitiative,
+  onNotify,
 }) => {
   const [customHpAmount, setCustomHpAmount] = useState<number | undefined>(undefined);
   const [newBonusName, setNewBonusName] = useState('');
@@ -116,7 +120,29 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
     classSpeedBonus
   );
   const hitDice = sheet.hitDice || { total: sheet.profile.level || 0, used: 0, die: 8 as const };
+  const availableHitDice = Math.max(0, hitDice.total - hitDice.used);
   const hasExplicitHitDice = Boolean(sheet.hitDice);
+
+  const handleShortRest = (spendHitDie = false) => {
+    const { updatedSheet, healedFromHitDie, spentDieRoll } = executeShortRest(sheet, { spendHitDie });
+    onUpdate(() => updatedSheet);
+    if (spendHitDie && spentDieRoll !== undefined) {
+      pushHpFeedback(`+${healedFromHitDie}`, false);
+      onNotify?.(`Descanso curto: +${healedFromHitDie} PV (Dado ${spentDieRoll}) e recursos restaurados.`);
+    } else {
+      onNotify?.('Descanso curto concluído.');
+    }
+  };
+
+  const handleLongRest = () => {
+    const hadExh = (sheet.exhaustionLevel || 0) > 0;
+    onUpdate((prev) => executeLongRest(prev));
+    onNotify?.(
+      hadExh
+        ? 'Descanso longo concluído: PV, espaços, Dados de Vida restaurados e −1 Exaustão.'
+        : 'Descanso longo concluído: PV, espaços e metade dos Dados de Vida restaurados.'
+    );
+  };
   const hasInitiativeData =
     (sheet.abilities.DES?.value ?? 0) > 0 ||
     sheet.abilities.DES?.overrideModifier !== undefined ||
@@ -791,6 +817,41 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                     )}
                   </div>
                 </div>
+
+                {/* Descanso Curto & Longo discretos integrados à Vitalidade */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#3a2819]/20 pt-1 text-[10.5px] font-serif">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleShortRest(false)}
+                      className="inline-flex items-center gap-1 italic font-semibold text-[#6e460d] hover:text-[var(--ink-accent)] hover:underline cursor-pointer transition-colors"
+                      title="Descanso Curto: recupera recursos e espaços de recarga curta"
+                    >
+                      <Sun className="h-3 w-3" />
+                      <span>Desc. Curto</span>
+                    </button>
+                    {availableHitDice > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleShortRest(true)}
+                        className="italic text-[#214b57] hover:underline cursor-pointer"
+                        title={`Gasta 1 Dado de Vida (1d${hitDice.die}+CON) no Descanso Curto`}
+                      >
+                        (+1d{hitDice.die})
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleLongRest}
+                    className="inline-flex items-center gap-1 italic font-semibold text-[#452466] hover:text-[var(--ink-accent)] hover:underline cursor-pointer transition-colors"
+                    title="Descanso Longo: restaura PV ao máximo, espaços, metade dos Dados de Vida e −1 Exaustão"
+                  >
+                    <Moon className="h-3 w-3" />
+                    <span>Desc. Longo</span>
+                  </button>
+                </div>
               </div>
             </section>
 
@@ -1060,6 +1121,41 @@ export const AttributesAndSkillsTab: React.FC<AttributesAndSkillsTabProps> = ({
                       {passivePerc.total > 0 || passivePerc.isOverridden ? passivePerc.total : '—'}
                     </span>
                   </div>
+                </div>
+
+                {/* Descanso Curto & Longo discretos integrados à Vitalidade */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#3a2819]/20 pt-1 text-[10.5px] font-serif">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleShortRest(false)}
+                      className="inline-flex items-center gap-1 italic font-semibold text-[#6e460d] hover:text-[var(--ink-accent)] hover:underline cursor-pointer transition-colors"
+                      title="Descanso Curto: recupera recursos e espaços de recarga curta"
+                    >
+                      <Sun className="h-3 w-3" />
+                      <span>Desc. Curto</span>
+                    </button>
+                    {availableHitDice > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleShortRest(true)}
+                        className="italic text-[#214b57] hover:underline cursor-pointer"
+                        title={`Gasta 1 Dado de Vida (1d${hitDice.die}+CON) no Descanso Curto`}
+                      >
+                        (+1d{hitDice.die})
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleLongRest}
+                    className="inline-flex items-center gap-1 italic font-semibold text-[#452466] hover:text-[var(--ink-accent)] hover:underline cursor-pointer transition-colors"
+                    title="Descanso Longo: restaura PV ao máximo, espaços, metade dos Dados de Vida e −1 Exaustão"
+                  >
+                    <Moon className="h-3 w-3" />
+                    <span>Desc. Longo</span>
+                  </button>
                 </div>
               </div>
             </section>

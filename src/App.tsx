@@ -246,6 +246,7 @@ export const App: React.FC = () => {
             onRollAbility={rollAbility}
             onRollSavingThrow={rollSavingThrow}
             onRollInitiative={rollInitiative}
+            onNotify={showNotice}
           />
         );
       case 'features':
