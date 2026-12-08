@@ -621,7 +621,6 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = React.memo(({
           'radial-gradient(ellipse at 52% 52%, rgba(38, 25, 14, 0.32) 0%, rgba(11, 8, 6, 0.94) 72%, #060403 100%), url(./textures/wood-desk.jpg)',
         backgroundSize: 'cover',
         backgroundPosition: 'center',
-        ['--mobile-vellum-bg' as string]: 'url(./textures/mobile-folio-vellum.jpg)',
       }}
     >
       {/* Escurecimento sutil da mesa para contraste com o couro */}
@@ -1048,6 +1047,16 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = React.memo(({
                       ease: [0.22, 1, 0.36, 1],
                     }}
                     className="relative z-20 lg:z-[12] flex-1 lg:flex-none mobile-vellum-surface border-t-[3px] border-l-[6px] border-r-[3px] border-[#24170d] px-1.5 pt-5 pb-[84px] shadow-[inset_10px_0_18px_-10px_rgba(24,13,5,0.45)] lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none lg:bg-none lg:absolute lg:top-[3.6%] lg:bottom-[4.4%] lg:left-[4.2%] lg:right-[4.2%]"
+                    style={
+                      !isDesktopViewport
+                        ? {
+                            backgroundImage: 'url(./textures/mobile-folio-vellum.jpg)',
+                            backgroundSize: '100% 100%',
+                            backgroundPosition: 'center',
+                            backgroundRepeat: 'no-repeat',
+                          }
+                        : undefined
+                    }
                   >
                     {children}
 
@@ -1092,6 +1101,16 @@ export const GrimoireFrame: React.FC<GrimoireFrameProps> = React.memo(({
                 ) : (
                   <div
                     className="relative z-20 lg:z-auto flex-1 lg:flex-none mobile-vellum-surface border-t-[3px] border-l-[6px] border-r-[3px] border-[#24170d] px-1.5 pt-5 pb-[84px] shadow-[inset_10px_0_18px_-10px_rgba(24,13,5,0.45)] lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none lg:bg-none lg:absolute lg:top-[3.6%] lg:bottom-[4.4%] lg:left-[4.2%] lg:right-[4.2%]"
+                    style={
+                      !isDesktopViewport
+                        ? {
+                            backgroundImage: 'url(./textures/mobile-folio-vellum.jpg)',
+                            backgroundSize: '100% 100%',
+                            backgroundPosition: 'center',
+                            backgroundRepeat: 'no-repeat',
+                          }
+                        : undefined
+                    }
                   >
                     {children}
                     {pageToneOverlayStyle && (
