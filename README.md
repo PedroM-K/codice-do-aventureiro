@@ -1,19 +1,22 @@
 # Códice do Aventureiro
 
-Ficha digital interativa em formato de grimório manuscrito, compatível com as regras abertas do **System Reference Document 5.2 (SRD 5.2 — revisão 2024)**. Projeto gratuito, sem fins lucrativos e de código aberto que roda integralmente no navegador com armazenamento local em **IndexedDB**, sem necessidade de servidor, cadastro ou cookies de rastreamento.
+Ficha digital de D&D (SRD 5.2) em formato de grimório manuscrito, feita para rodar direto no navegador com armazenamento local (`IndexedDB`), sem precisar de cadastro ou servidor.
 
-## Funcionalidades
+Demo: https://pedrom-k.github.io/codice-do-aventureiro/
 
-- **Ficha inicial em branco e personalizável:** começa zerada para preenchimento manual ou rápido, com escolha da cor de **Escritas & Detalhes** (bordas, marcadores, títulos e selos) e modo **Luz Noturna**.
-- **Assistente de Criação & Evolução (Nv 1–20):** suporte às **12 classes**, **9 espécies**, **4 antecedentes de origem** e talentos do **SRD 5.2**, além de subclasses em qualquer nível, **multiclasse** (até 4 classes com soma automática de Dados de Vida e espaços de magia), modos de PV (*Média*, *Rolar DV* ou *Manual*) e campos livres para homebrew.
-- **Combate, Vitalidade e Testes:** cálculo automático de C.A. (*Sem Armadura*, *Leve*, *Média*, *Pesada*, *Bárbaro*, *Monge* e *Dracônica* + escudo), **Exaustão** (`-2 × nível` nos testes de d20 e `-1,5 m × nível` no deslocamento), **Inspiração Heroica**, alertas visuais de vitalidade baixa/crítica (`0 PV`) e testes contra a morte.
-- **Fólio de Habilidades & Ações:** editor estruturado para ataques, CDs de salvaguarda, curas, vida temporária, bônus de C.A., reservas de cura e cargas com recarga em Descanso Curto/Longo.
-- **Rolador de Dados Integrado:** rolagens diretas de perícias, atributos, salvaguardas, iniciativa e ataques com modo normal, vantagem ou desvantagem.
-- **Magias, Descansos & Inventário:** espaços de magia automáticos ou manuais, concentração ativa, moedas (`PO`, `PP`, `PC`), carga em kg, **Maestria em Armas** e **Sintonia** (`0/3`).
-- **Desktop e Mobile:** layout de livro aberto com folhas duplas no desktop e modo **Códice de Bolso** dedicado para celulares, com barra superior em couro, alternador de fólios (`I` / `II`) e doca inferior de marca-páginas.
-- **Privacidade Local (LGPD) & Impressão:** fontes locais auto-hospedadas, backup/importação em `.JSON`, limpeza total de dados locais e impressão em folha A4.
+---
 
-## Como executar localmente
+## O que tem no projeto
+
+- Ficha completa (perfil, atributos, perícias, habilidades/ações, magias, inventário e moedas) iniciando em branco para preenchimento livre.
+- Assistente de criação e evolução (nível 1–20, multiclasse, cálculos automáticos de C.A., proficiência, espaços de magia, exaustão e descansos).
+- Rolador de dados integrado (normal, vantagem e desvantagem).
+- Personalização da cor de detalhes e bordas (incluindo código HEX), backup/importação em `.JSON` e impressão em A4.
+- Layout de livro aberto no desktop e versão **Códice de Bolso** para celular.
+
+---
+
+## Rodar localmente
 
 Requer **Node.js 20+**.
 
@@ -22,27 +25,23 @@ npm install
 npm run dev
 ```
 
-Para gerar o build de produção e validar tipagem e lint:
+Build e verificação:
 
 ```bash
 npm run build
 npm run lint
 ```
 
-## Tecnologias
+---
 
-- React + TypeScript
-- Vite
-- Tailwind CSS
-- Framer Motion
-- Fontsource (fontes locais auto-hospedadas)
-- IndexedDB (`idb`) & Lucide React
+## Stack
 
-## Licença, Privacidade e Termos Legais
+React, TypeScript, Vite, Tailwind CSS, Framer Motion e IndexedDB (`idb`).
 
-- **Código e Interface:** licenciados sob a [Licença MIT](./LICENSE).
-- **Regras Abertas (SRD 5.2):**
+---
+
+## Licença
+
+Código licenciado sob a [Licença MIT](./LICENSE). Detalhes de privacidade e termos estão em [LEGAL.md](./LEGAL.md).
 
 > *This work includes material from the System Reference Document 5.2 (“SRD 5.2”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.*
-
-Este é um projeto gratuito, independente e sem fins lucrativos, sem afiliação ou endosso da Wizards of the Coast LLC. Nenhum livro proprietário ou PDF de terceiros acompanha este repositório. Consulte [LEGAL.md](./LEGAL.md) para ler os **Termos de Uso**, a **Política de Privacidade (LGPD — Lei nº 13.709/2018)** e os avisos de propriedade intelectual completos.
